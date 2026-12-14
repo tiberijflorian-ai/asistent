@@ -693,8 +693,8 @@ function loginRezim(rezim) {
   } else {
     $('lPopis').textContent = 'Hlídá termíny a údržbu za tebe.';
     f.append(...poleEmailu(ulozeno('email', '')), ...poleHesla('lHeslo', 'Heslo', 'current-password'), tlacitko('Přihlásit'),
-      odkaz('Zapomněl jsem heslo', () => loginRezim('kod')),
-      REGISTRACE ? odkaz('Založit nový účet', () => loginRezim('registrace')) : null);
+      odkaz('Zapomněl jsem heslo', () => loginRezim('kod')));
+    if (REGISTRACE) pridejOdkazRegistrace();
     f.onsubmit = e => {
       e.preventDefault();
       zamkni(async () => { await prihlasen(await verejne('prihlasit', { email: email(), heslo: $('lHeslo').value })); });
@@ -702,11 +702,15 @@ function loginRezim(rezim) {
   }
   const prvni = [...f.querySelectorAll('input')].find(i => !i.value); if (prvni) setTimeout(() => prvni.focus(), 50);
 }
+function pridejOdkazRegistrace() {
+  if ($('lReg')) return;
+  $('lForm').append(el('button', { id: 'lReg', className: 'btn btn-tichy', type: 'button', textContent: 'Založit nový účet', style: 'margin-top:10px', onclick: () => loginRezim('registrace') }));
+}
 async function startLogin() {
   loginRezim(POZVANKA_URL ? 'registrace' : 'prihlaseni');
   try {
     const i = await verejne('info'); REGISTRACE = !!i.registrace;
-    if (REGISTRACE && !POZVANKA_URL && $('lHeslo') && !$('lHeslo').value) loginRezim('prihlaseni');   // doplní odkaz na registraci
+    if (REGISTRACE && $('lHeslo')) pridejOdkazRegistrace();
   } catch (e) { /* offline – zůstane přihlášení */ }
 }
 
