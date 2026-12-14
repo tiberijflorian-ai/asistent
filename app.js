@@ -172,15 +172,16 @@ const naRade = p => ['po', 'brzy', 'pocasi'].includes(stavPolozky(p).druh);
 const poradi = (a, b) => (a.datum || '9999').localeCompare(b.datum || '9999');
 
 /* ---------- API ---------- */
-let HESLO = ulozeno('heslo', '');
+let TOKEN = ulozeno('token', '');
+try { localStorage.removeItem('heslo'); } catch (e) {}   // stará verze si pamatovala heslo – pryč s ním
 async function api(akce, data) {
-  const r = await fetch(N.API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ akce, heslo: HESLO }, data || {})) });
+  const r = await fetch(N.API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ akce, token: TOKEN }, data || {})) });
   const j = await r.json();
-  if (!j.ok) { if (/heslo/i.test(j.chyba)) odhlasit(j.chyba); throw new Error(j.chyba || 'Chyba serveru'); }
+  if (!j.ok) { if (j.prihlasit) odhlasit(j.chyba, true); throw new Error(j.chyba || 'Chyba serveru'); }
   return j.data;
 }
 
-let STAV = { polozky: [], poloha: null, pushPocet: 0 };
+let STAV = { polozky: [], poloha: null, pushPocet: 0, ucet: {} };
 let POHLED = 'prehled';
 
 async function nacti() {
@@ -507,9 +508,52 @@ function otevriNastaveni() {
       el('p', { style: 'margin:12px 0 4px', textContent: 'Každý den v 9:00, dokud věc neodškrtneš.' }), stavPush, el('div', { style: 'margin-top:12px' }, bPush),
       STAV.pushPocet ? el('div', { style: 'margin-top:10px' }, bTest) : null),
     el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, 'POLOHA'), stavPol, el('div', { style: 'margin-top:12px' }, bPol)),
-    el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, 'HESLO'),
-      el('div', { style: 'margin-top:12px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Změnit heslo', onclick: otevriZmenuHesla }))),
+    STAV.ucet && STAV.ucet.admin ? kartaPozvanek() : null,
+    el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, 'ÚČET'),
+      el('p', { style: 'margin:12px 0 0', textContent: (STAV.ucet && STAV.ucet.email) || ulozeno('email', '') }),
+      el('div', { style: 'margin-top:12px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Změnit heslo', onclick: otevriZmenuHesla })),
+      STAV.ucet && !STAV.ucet.admin ? el('div', { style: 'margin-top:10px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Smazat účet', onclick: otevriSmazaniUctu })) : null),
     el('button', { className: 'btn btn-cerveny', type: 'button', textContent: 'Odhlásit', onclick: () => { zavriPanel(); odhlasit(''); } }));
+}
+
+/* pozvánky (jen správce): kód, sdílení, nový kód, vypnutí registrace */
+function kartaPozvanek() {
+  const u = STAV.ucet;
+  const odkaz = location.origin + BASE + '?pozvanka=' + encodeURIComponent(u.pozvanka || '');
+  const text = 'Zvu tě do appky Osobní asistent. Hlídá termíny a údržbu (STK, doklady, servis, zubař…) a ráno v 9:00 připomene, co je potřeba. ' +
+    'Otevři odkaz, zaregistruj se svým e-mailem a pak si appku přidej na plochu: ' + odkaz;
+  const zmen = async data => { try { const r = await api('pozvanka', data); Object.assign(STAV.ucet, r); otevriNastaveni(); } catch (e) { toast(e.message); } };
+  const bSdilet = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: 'Poslat pozvánku', onclick: async () => {
+    if (navigator.share) { try { await navigator.share({ title: 'Osobní asistent', text }); } catch (e) {} return; }
+    try { await navigator.clipboard.writeText(text); toast('Pozvánka zkopírovaná'); } catch (e) { toast(odkaz); }
+  } });
+  const k = el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, 'POZVÁNKY'));
+  if (u.pozvanka) {
+    k.append(el('p', { style: 'margin:12px 0 4px' }, 'Kód: ', el('b', { textContent: u.pozvanka, style: 'letter-spacing:2px' })),
+      el('p', { className: 'napoveda', textContent: 'Kdo má kód, může si založit účet. Účty: ' + u.pocetUctu + ' z ' + u.maxUctu + '. Každý vidí jen svoje věci; v tabulce na tvém Google účtu je vidíš i ty.' }),
+      el('div', { style: 'margin-top:12px' }, bSdilet),
+      el('div', { className: 'dve-tlacitka', style: 'margin-top:10px' },
+        el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Nový kód', onclick: () => zmen({ nova: true }) }),
+        el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Vypnout registraci', onclick: () => zmen({ vypnout: true }) })));
+  } else {
+    k.append(el('p', { className: 'napoveda', textContent: 'Registrace je vypnutá. Účty: ' + u.pocetUctu + ' z ' + u.maxUctu + '.' }),
+      el('div', { style: 'margin-top:12px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Zapnout registraci', onclick: () => zmen({ nova: true }) })));
+  }
+  return k;
+}
+
+function otevriSmazaniUctu() {
+  const ch = el('div', { className: 'chyba', role: 'alert' });
+  const b = el('button', { className: 'btn btn-cerveny', type: 'submit', textContent: 'Smazat účet i všechny připomínky', style: 'margin-top:16px' });
+  const f = el('form', { noValidate: true },
+    el('p', { textContent: 'Smažu tvůj účet a všechno, co hlídáš. Nejde to vrátit.' }),
+    ...poleHesla('sHeslo', 'Heslo pro potvrzení', 'current-password'), b, ch);
+  f.onsubmit = async e => {
+    e.preventDefault(); b.disabled = true;
+    try { await api('smazatUcet', { heslo: $('sHeslo').value }); zavriPanel(); odhlasit('Účet je smazaný.', true); }
+    catch (x) { ch.textContent = x.message; b.disabled = false; }
+  };
+  panel('Smazat účet', f);
 }
 
 /* ---------- OneSignal ---------- */
@@ -539,34 +583,42 @@ async function ziskejPushId() {
 
 /* ---------- přihlášení a start ---------- */
 function prepni(p) { POHLED = p; vykresli(); window.scrollTo(0, 0); }
-function odhlasit(chyba) {
-  HESLO = ''; uloz('heslo', ''); uloz('stav-cache', null);
+function ukazAppku() {
+  $('login').classList.add('skryte'); $('app').classList.remove('skryte'); document.querySelector('.lista').classList.remove('skryte');
+}
+function odhlasit(chyba, uzNaServeru) {
+  if (TOKEN && !uzNaServeru) {          // server zapomene token a přestane posílat notifikace na tenhle telefon
+    let pushId = ''; try { pushId = (OS && OS.User.PushSubscription.id) || ''; } catch (e) {}
+    fetch(N.API_URL, { method: 'POST', body: JSON.stringify({ akce: 'odhlasit', token: TOKEN, pushId }) }).catch(() => {});
+  }
+  TOKEN = ''; uloz('token', ''); uloz('stav-cache', null);
+  zavriPanel();
   $('app').classList.add('skryte'); $('login').classList.remove('skryte'); document.querySelector('.lista').classList.add('skryte');
   startLogin().then(() => { $('lChyba').textContent = chyba || ''; });
 }
-async function prihlasit() {
-  $('lChyba').textContent = '';
-  const b = $('lForm').querySelector('button[type=submit]'); if (b) b.disabled = true;
-  try {
-    await nacti();
-    uloz('heslo', HESLO);
-    $('login').classList.add('skryte'); $('app').classList.remove('skryte'); document.querySelector('.lista').classList.remove('skryte');
-  } catch (e) { $('lChyba').textContent = e.message; }
-  if (b) b.disabled = false;
+async function prihlasen(r) {           // odpověď serveru po přihlášení / registraci / obnově hesla
+  TOKEN = r.token; uloz('token', r.token); uloz('email', r.email); POZVANKA_URL = '';
+  await nacti();
+  ukazAppku();
 }
 
-/* přihlašovací obrazovka: přihlášení / první nastavení hesla / zapomenuté heslo */
+/* přihlašovací obrazovka: přihlášení / registrace / zapomenuté heslo */
 const MIN_HESLO = 6;
+let REGISTRACE = false;
 function poleHesla(id, popisek, auto) {
   return [el('label', { htmlFor: id, textContent: popisek }),
     el('input', { id, type: 'password', autocomplete: auto, autocapitalize: 'off', required: true })];
+}
+function poleEmailu(hodnota) {
+  return [el('label', { htmlFor: 'lEmail', textContent: 'E-mail' }),
+    el('input', { id: 'lEmail', type: 'email', autocomplete: 'username', autocapitalize: 'off', inputMode: 'email', value: hodnota || '' })];
 }
 function kontrolaNovych(a, b) {
   if (a.length < MIN_HESLO) return 'Heslo musí mít aspoň ' + MIN_HESLO + ' znaků.';
   if (a !== b) return 'Hesla se neshodují.';
   return '';
 }
-function verejne(akce, data) {   // volání bez hesla
+function verejne(akce, data) {   // volání bez přihlášení
   return fetch(N.API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ akce }, data || {})) })
     .then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.chyba || 'Chyba serveru'); return j.data; });
 }
@@ -575,47 +627,87 @@ function loginRezim(rezim) {
   const tlacitko = t => el('button', { className: 'btn btn-hlavni', type: 'submit', textContent: t, style: 'margin-top:16px' });
   const odkaz = (t, fn) => el('button', { className: 'btn btn-tichy', type: 'button', textContent: t, style: 'margin-top:10px', onclick: fn });
   const chyba = t => { $('lChyba').textContent = t; };
+  const email = () => ($('lEmail') ? $('lEmail').value.trim() : '') || ulozeno('email', '');
+  const zamkni = async (fn) => {       // zabrání dvojitému odeslání
+    const b = f.querySelector('button[type=submit]'); if (b) b.disabled = true; chyba('');
+    try { await fn(); } catch (x) { chyba(x.message); }
+    if (b) b.disabled = false;
+  };
 
-  if (rezim === 'zalozeni') {
-    $('lPopis').textContent = 'Vítej. Nejdřív si nastav heslo – budeš ho zadávat jen jednou na každém telefonu.';
-    f.append(...poleHesla('lNove', 'Nové heslo', 'new-password'), ...poleHesla('lNove2', 'Heslo znovu', 'new-password'),
-      el('p', { className: 'napoveda', textContent: 'Aspoň ' + MIN_HESLO + ' znaků.' }), tlacitko('Nastavit heslo'));
-    f.onsubmit = async e => {
+  if (rezim === 'registrace') {
+    $('lPopis').textContent = 'Založ si vlastní účet. Uvidíš v něm jen svoje připomínky.';
+    const info = el('p', { className: 'napoveda' });
+    const krok2 = el('div', { className: 'skryte' },
+      el('label', { htmlFor: 'lKod', textContent: 'Kód z e-mailu' }),
+      el('input', { id: 'lKod', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, pattern: '[0-9]*' }),
+      ...poleHesla('lNove', 'Heslo', 'new-password'), ...poleHesla('lNove2', 'Heslo znovu', 'new-password'),
+      el('p', { className: 'napoveda', textContent: 'Aspoň ' + MIN_HESLO + ' znaků.' }));
+    const bOdeslat = tlacitko('Poslat ověřovací kód');
+    f.append(el('label', { htmlFor: 'lPozv', textContent: 'Pozvánkový kód' }),
+      el('input', { id: 'lPozv', autocapitalize: 'characters', autocomplete: 'off', value: POZVANKA_URL || '' }),
+      ...poleEmailu(''), info, krok2, bOdeslat,
+      el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: 'Připomínky se ukládají v Google tabulce správce appky, který k nim má přístup.' }),
+      odkaz('Už mám účet', () => loginRezim('prihlaseni')));
+    let poslano = false;
+    f.onsubmit = e => {
       e.preventDefault();
-      const a = $('lNove').value, c = kontrolaNovych(a, $('lNove2').value); if (c) return chyba(c);
-      try { await verejne('zalozit', { noveHeslo: a }); HESLO = a; prihlasit(); } catch (x) { chyba(x.message); }
+      const pozvanka = $('lPozv').value.trim(), em = $('lEmail').value.trim();
+      if (!poslano) return zamkni(async () => {
+        if (!pozvanka) throw new Error('Vyplň pozvánkový kód.');
+        if (!/^\S+@\S+\.\S+$/.test(em)) throw new Error('Zadej platný e-mail.');
+        const r = await verejne('registraceKod', { email: em, pozvanka });
+        poslano = true; krok2.classList.remove('skryte'); bOdeslat.textContent = 'Založit účet';
+        info.textContent = 'Kód odešel na ' + r.email + '. Podívej se i do spamu.'; $('lKod').focus();
+      });
+      zamkni(async () => {
+        const kod = $('lKod').value.trim(); if (!/^\d{6}$/.test(kod)) throw new Error('Zadej 6místný kód z e-mailu.');
+        const a = $('lNove').value, c = kontrolaNovych(a, $('lNove2').value); if (c) throw new Error(c);
+        await prihlasen(await verejne('registrovat', { email: em, pozvanka, kod, heslo: a }));
+        toast('Účet založen. Zapni si notifikace.');
+        setTimeout(otevriNastaveni, 600);
+      });
     };
   } else if (rezim === 'kod') {
     $('lPopis').textContent = 'Pošlu ti na e-mail 6místný kód. Platí 15 minut.';
     const info = el('p', { className: 'napoveda' });
     const bPoslat = odkaz('Poslat kód na e-mail', async () => {
-      bPoslat.disabled = true;
-      try { const r = await verejne('zapomenute'); info.textContent = 'Kód odešel na ' + r.email + '. Podívej se i do spamu.'; $('lKod').focus(); }
-      catch (x) { chyba(x.message); }
+      chyba(''); bPoslat.disabled = true;
+      try { const r = await verejne('zapomenute', { email: email() }); info.textContent = 'Kód odešel na ' + r.email + '. Podívej se i do spamu.'; $('lKod').focus(); }
+      catch (x) { chyba(x.message); bPoslat.disabled = false; return; }
       setTimeout(() => { bPoslat.disabled = false; bPoslat.textContent = 'Poslat znovu'; }, 60000);
     });
-    f.append(bPoslat, info,
+    f.append(...poleEmailu(ulozeno('email', '')), bPoslat, info,
       el('label', { htmlFor: 'lKod', textContent: 'Kód z e-mailu' }),
       el('input', { id: 'lKod', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, pattern: '[0-9]*' }),
       ...poleHesla('lNove', 'Nové heslo', 'new-password'), ...poleHesla('lNove2', 'Nové heslo znovu', 'new-password'),
       tlacitko('Uložit nové heslo'), odkaz('Zpět na přihlášení', () => loginRezim('prihlaseni')));
-    f.onsubmit = async e => {
+    f.onsubmit = e => {
       e.preventDefault();
-      const kod = $('lKod').value.trim(); if (!/^\d{6}$/.test(kod)) return chyba('Zadej 6místný kód z e-mailu.');
-      const a = $('lNove').value, c = kontrolaNovych(a, $('lNove2').value); if (c) return chyba(c);
-      try { await verejne('obnovit', { kod, noveHeslo: a }); HESLO = a; toast('Heslo změněno'); prihlasit(); } catch (x) { chyba(x.message); }
+      zamkni(async () => {
+        const kod = $('lKod').value.trim(); if (!/^\d{6}$/.test(kod)) throw new Error('Zadej 6místný kód z e-mailu.');
+        const a = $('lNove').value, c = kontrolaNovych(a, $('lNove2').value); if (c) throw new Error(c);
+        await prihlasen(await verejne('obnovit', { email: email(), kod, noveHeslo: a }));
+        toast('Heslo změněno');
+      });
     };
   } else {
     $('lPopis').textContent = 'Hlídá termíny a údržbu za tebe.';
-    f.append(...poleHesla('lHeslo', 'Heslo', 'current-password'), tlacitko('Přihlásit'),
-      odkaz('Zapomněl jsem heslo', () => loginRezim('kod')));
-    f.onsubmit = e => { e.preventDefault(); HESLO = $('lHeslo').value; prihlasit(); };
+    f.append(...poleEmailu(ulozeno('email', '')), ...poleHesla('lHeslo', 'Heslo', 'current-password'), tlacitko('Přihlásit'),
+      odkaz('Zapomněl jsem heslo', () => loginRezim('kod')),
+      REGISTRACE ? odkaz('Založit nový účet', () => loginRezim('registrace')) : null);
+    f.onsubmit = e => {
+      e.preventDefault();
+      zamkni(async () => { await prihlasen(await verejne('prihlasit', { email: email(), heslo: $('lHeslo').value })); });
+    };
   }
-  const prvni = f.querySelector('input'); if (prvni) setTimeout(() => prvni.focus(), 50);
+  const prvni = [...f.querySelectorAll('input')].find(i => !i.value); if (prvni) setTimeout(() => prvni.focus(), 50);
 }
 async function startLogin() {
-  loginRezim('prihlaseni');
-  try { const i = await verejne('info'); if (!i.maHeslo) loginRezim('zalozeni'); } catch (e) { /* offline – zůstane přihlášení */ }
+  loginRezim(POZVANKA_URL ? 'registrace' : 'prihlaseni');
+  try {
+    const i = await verejne('info'); REGISTRACE = !!i.registrace;
+    if (REGISTRACE && !POZVANKA_URL && $('lHeslo') && !$('lHeslo').value) loginRezim('prihlaseni');   // doplní odkaz na registraci
+  } catch (e) { /* offline – zůstane přihlášení */ }
 }
 
 function otevriZmenuHesla() {
@@ -629,21 +721,20 @@ function otevriZmenuHesla() {
     e.preventDefault();
     const a = $('zNove').value, c = kontrolaNovych(a, $('zNove2').value); if (c) { ch.textContent = c; return; }
     b.disabled = true;
-    try {
-      const r = await fetch(N.API_URL, { method: 'POST', body: JSON.stringify({ akce: 'zmenHeslo', heslo: $('zStare').value, noveHeslo: a }) });
-      const j = await r.json(); if (!j.ok) throw new Error(j.chyba);
-      HESLO = a; uloz('heslo', a); zavriPanel(); toast('Heslo změněno');
-    } catch (x) { ch.textContent = x.message; b.disabled = false; }
+    try { await api('zmenHeslo', { heslo: $('zStare').value, noveHeslo: a }); zavriPanel(); toast('Heslo změněno'); }
+    catch (x) { ch.textContent = x.message; b.disabled = false; }
   };
   panel('Změnit heslo', f);
 }
 document.querySelectorAll('.lista [data-pohled]').forEach(b => b.onclick = () => prepni(b.dataset.pohled));
 $('bPlus').onclick = () => otevriPridat(POHLED.startsWith('kat:') ? POHLED.slice(4) : null);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && HESLO) nacti().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && TOKEN) nacti().catch(() => {}); });
 
-if (HESLO) {
+let POZVANKA_URL = new URLSearchParams(location.search).get('pozvanka');
+if (POZVANKA_URL) history.replaceState(null, '', location.pathname);
+if (TOKEN) {
   const c = ulozeno('stav-cache', null);
-  if (c) { STAV = c; $('login').classList.add('skryte'); $('app').classList.remove('skryte'); document.querySelector('.lista').classList.remove('skryte'); vykresli(); }
+  if (c) { STAV = c; ukazAppku(); vykresli(); }
   loginRezim('prihlaseni');
-  prihlasit();
+  nacti().then(ukazAppku).catch(e => { if (TOKEN && !c) $('lChyba').textContent = e.message; });
 } else startLogin();
