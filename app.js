@@ -361,11 +361,22 @@ function otevriSablony(k) {
   p.insertBefore(el('button', { className: 'zpet', type: 'button', onclick: () => otevriPridat() }, el('span', { html: IK.zpet }), 'Oblasti'), p.children[1]);
 }
 
-function moznosti(sel, pole, hodnota) { pole.forEach(([v, t]) => sel.append(el('option', { value: v, textContent: t, selected: String(v) === String(hodnota) }))); return sel; }
+function moznosti(sel, pole, hodnota) {
+  pole.forEach(([v, t]) => sel.append(el('option', { value: v, textContent: t })));
+  sel.value = String(hodnota);           // výběr až po vložení všech možností (spolehlivé i v Safari)
+  if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+  return sel;
+}
+// šablona, ze které položka vznikla (podle oblasti a názvu)
+function najdiSablonu(kat, nazev) {
+  return (SABLONY[kat] || []).find(s => s.doplnit ? (nazev || '').startsWith(s.nazev) : s.nazev === nazev) || null;
+}
 
 function otevriFormular(v) {
   const upravuji = !!v.id;
   const typ = v.typ;
+  // u šablony jsou oblast a druh dané, ve formuláři se nezobrazují
+  const sablona = !!najdiSablonu(v.kategorie, v.nazev) && (typ === 'termin' || typ === 'interval' || typ === 'pocasi');
   const fNazev = el('input', { id: 'fNazev', value: v.nazev || '', maxLength: 60, placeholder: 'Např. Pojištění domácnosti' });
   const fKat = moznosti(el('select', { id: 'fKat' }), Object.entries(KAT).map(([k, x]) => [k, x.nazev]), v.kategorie);
   const fDatum = el('input', { id: 'fDatum', type: 'date' });
@@ -405,26 +416,25 @@ function otevriFormular(v) {
     }
     ulozit.disabled = true;
     try {
-      await api('ulozit', { polozka: { id: v.id, kategorie: fKat.value, nazev, typ: pocasi ? 'pocasi' : fTyp.value, datum,
+      await api('ulozit', { polozka: { id: v.id, kategorie: sablona ? v.kategorie : fKat.value, nazev, typ: pocasi ? 'pocasi' : fTyp.value, datum,
         opakovani: pocasi ? '' : fOpak.value, predem: pocasi ? 0 : fPredem.value, pravidlo: v.pravidlo, poznamka: fPozn.value } });
       zavriPanel(); toast(upravuji ? 'Uloženo' : 'Hlídám: ' + nazev); await nacti();
       if (!STAV.pushPocet) setTimeout(otevriNastaveni, 600);
     } catch (e) { chyba.textContent = e.message; ulozit.disabled = false; }
   };
 
-  const pole = [
-    el('label', { htmlFor: 'fNazev', textContent: 'Co' }), fNazev,
-    el('label', { htmlFor: 'fKat', textContent: 'Oblast' }), fKat
-  ];
+  const pole = [el('label', { htmlFor: 'fNazev', textContent: 'Co' }), fNazev];
+  if (!sablona) pole.push(el('label', { htmlFor: 'fKat', textContent: 'Oblast' }), fKat);
   if (pocasi) {
     pole.push(el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: (v.poznamka || v.pozn || '') + ' ' + POCASI_POPIS }));
   } else {
-    pole.push(el('label', { htmlFor: 'fTyp', textContent: 'Druh' }), fTyp,
-      lblDatum, fDatum, napDatum,
-      el('label', { htmlFor: 'fOpak', textContent: 'Opakování' }), fOpak,
-      el('label', { htmlFor: 'fPredem', textContent: 'Začít připomínat' }), fPredem,
-      el('p', { className: 'napoveda', textContent: 'Od té doby ti připomenu každý den v 9:00, dokud to neodškrtneš.' }),
-      el('label', { htmlFor: 'fPozn', textContent: 'Poznámka' }), fPozn);
+    if (!sablona) pole.push(el('label', { htmlFor: 'fTyp', textContent: 'Druh' }), fTyp);
+    pole.push(lblDatum, fDatum, napDatum);
+    // u šablony „platí do“ (doklady, pojistky…) stačí datum a kdy připomínat; opakování zůstává ze šablony
+    if (!sablona || fTyp.value === 'interval') pole.push(el('label', { htmlFor: 'fOpak', textContent: 'Opakování' }), fOpak);
+    pole.push(el('label', { htmlFor: 'fPredem', textContent: 'Začít připomínat' }), fPredem,
+      el('p', { className: 'napoveda', textContent: 'Od té doby ti připomenu každý den v 9:00, dokud to neodškrtneš.' }));
+    if (!sablona) pole.push(el('label', { htmlFor: 'fPozn', textContent: 'Poznámka' }), fPozn);
   }
   panel(upravuji ? 'Upravit' : (v.nazev || 'Nová připomínka'), el('div', { className: 'karta' }, ...pole), chyba, ulozit);
 }
