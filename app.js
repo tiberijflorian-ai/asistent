@@ -350,7 +350,7 @@ function otevriSablony(k) {
   const karta = el('div', { className: 'karta' });
   SABLONY[k].forEach(s => {
     const uz = !s.doplnit && STAV.polozky.some(p => p.nazev === s.nazev);
-    karta.append(el('button', { className: 'radek', type: 'button', onclick: () => otevriFormular(Object.assign({ kategorie: k }, s)) },
+    karta.append(el('button', { className: 'radek', type: 'button', onclick: () => otevriFormular(Object.assign({ kategorie: k, zpet: k }, s)) },
       el('span', { className: 'ikona ' + k, html: IK[k] }),
       el('span', { className: 'radek-text' }, el('b', { textContent: s.nazev.replace(/ – $/, '') }),
         el('small', { textContent: s.typ === 'pocasi' ? 'Podle počasí' : (OPAKOVANI.find(o => o[0] === s.opakovani) || OPAKOVANI[0])[1] })),
@@ -358,7 +358,7 @@ function otevriSablony(k) {
       el('span', { className: 'sipka', html: IK.sipka })));
   });
   const p = panel(KAT[k].nazev, karta,
-    el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Vlastní připomínka v této oblasti', onclick: () => otevriFormular({ kategorie: k, typ: 'termin', opakovani: '', predem: 7, nazev: '' }) }));
+    el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Vlastní připomínka v této oblasti', onclick: () => otevriFormular({ kategorie: k, zpet: k, typ: 'termin', opakovani: '', predem: 7, nazev: '' }) }));
   p.insertBefore(el('button', { className: 'zpet', type: 'button', onclick: () => otevriPridat() }, el('span', { html: IK.zpet }), 'Oblasti'), p.children[1]);
 }
 
@@ -421,6 +421,7 @@ function otevriFormular(v) {
         opakovani: pocasi ? '' : fOpak.value, predem: pocasi ? 0 : fPredem.value, pravidlo: v.pravidlo, poznamka: fPozn.value } });
       zavriPanel(); toast(upravuji ? 'Uloženo' : 'Hlídám: ' + nazev); await nacti();
       if (!STAV.pushPocet) setTimeout(otevriNastaveni, 600);
+      else if (!upravuji && v.zpet && SABLONY[v.zpet]) otevriSablony(v.zpet);   // zůstat v seznamu oblasti
     } catch (e) { chyba.textContent = e.message; ulozit.disabled = false; }
   };
 
