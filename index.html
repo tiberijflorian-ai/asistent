@@ -14,17 +14,18 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="app.css?v=4">
 <script src="config.js?v=3"></script>
 </head>
 <body>
 <main>
   <section id="login" class="login">
     <img src="icon-192.png" alt="">
-    <h1>Osobní asistent</h1>
+    <h1 id="lNadpis">Osobní asistent</h1>
     <p id="lPopis">Hlídá termíny a údržbu za tebe.</p>
     <form id="lForm" novalidate></form>
     <div id="lChyba" class="chyba" role="alert"></div>
+    <div id="lJazyk"></div>
   </section>
 
   <section id="app" class="skryte">
@@ -38,6 +39,7 @@
   <button type="button" data-pohled="vse" aria-label="Všechno"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.2" fill="currentColor"/><circle cx="3.5" cy="12" r="1.2" fill="currentColor"/><circle cx="3.5" cy="18" r="1.2" fill="currentColor"/></svg></button>
 </nav>
 
-<script src="app.js?v=4"></script>
+<script src="jazyky.js?v=1"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

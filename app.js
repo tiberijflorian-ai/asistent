@@ -43,18 +43,8 @@ const IK = {
   mrak: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.6 1.5A3.5 3.5 0 0 0 7 18z"/></svg>'
 };
 
-const KAT = {
-  auto: { nazev: 'Auto', popis: 'STK, známka, pojištění, pneu' },
-  dum: { nazev: 'Dům a zahrada', popis: 'tepelné čerpadlo, spotřebiče, počasí' },
-  doklady: { nazev: 'Doklady a doprava', popis: 'Lítačka, občanka, pas, řidičák' },
-  penize: { nazev: 'Peníze a úřady', popis: 'daně, poplatky, fixace, předplatné' },
-  zdravi: { nazev: 'Zdraví', popis: 'prohlídky, zubař, očkování, brýle' },
-  zvirata: { nazev: 'Zvířata', popis: 'očkování, odčervení, klíšťata' },
-  lide: { nazev: 'Lidé a výročí', popis: 'narozeniny, výročí, kroužky' },
-  digital: { nazev: 'Digitální', popis: 'doména, zálohy, hesla' },
-  jine: { nazev: 'Ostatní', popis: 'cokoli vlastního' }
-};
-const POCASI_POPIS = 'Ozve se samo podle předpovědi počasí pro tvoji polohu.';
+const KAT = Object.fromEntries(['auto', 'dum', 'doklady', 'penize', 'zdravi', 'zvirata', 'lide', 'digital', 'jine']
+  .map(k => [k, { get nazev() { return t('kat_' + k); }, get popis() { return t('kat_' + k + '_p'); } }]));
 
 /* ---------- šablony ---------- */
 const SABLONY = {
@@ -134,18 +124,24 @@ const SABLONY = {
     { nazev: 'Licence / předplatné softwaru', typ: 'termin', opakovani: '12m', predem: 14 }
   ]
 };
-const OPAKOVANI = [['', 'Jednorázově'], ['7d', 'Každý týden'], ['30d', 'Každých 30 dní'], ['1m', 'Každý měsíc'], ['3m', 'Každé 3 měsíce'],
-  ['6m', 'Každého půl roku'], ['12m', 'Každý rok'], ['24m', 'Každé 2 roky'], ['60m', 'Každých 5 let'], ['120m', 'Každých 10 let']];
+const OPAKOVANI = () => ['', '7d', '30d', '1m', '3m', '6m', '12m', '24m', '60m', '120m'].map(v => [v, t('op_' + v)]);
 const PREDEM = [0, 1, 3, 7, 14, 30, 60, 90];
+// šablona v aktuálním jazyce (v SABLONY jsou česky, překlady v jazyky.js)
+function sablonaJ(s) { const x = (SAB_TX[JAZYK] || {})[s.nazev]; return x ? Object.assign({}, s, { nazev: x[0], pozn: x[1] || '' }) : s; }
+const nazvySablony = s => [s.nazev].concat(Object.values(SAB_TX).map(j => (j[s.nazev] || [])[0]).filter(Boolean));
 
 /* ---------- data a datum ---------- */
-const DNY_KR = ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'];
 const DNY = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'];
 const MESICE = ['ledna', 'února', 'března', 'dubna', 'května', 'června', 'července', 'srpna', 'září', 'října', 'listopadu', 'prosince'];
+const velke = x => x.charAt(0).toUpperCase() + x.slice(1);
+const denKratce = d => velke(d.toLocaleDateString(LOKALE[JAZYK], { weekday: 'short', timeZone: 'UTC' }).replace('.', ''));
+const dnesNadpis = d => JAZYK === 'cs' ? DNY[d.getDay()] + ', ' + d.getDate() + '. ' + MESICE[d.getMonth()]
+  : d.toLocaleDateString(LOKALE[JAZYK], { weekday: 'long', day: 'numeric', month: 'long' });
 const dnesISO = () => new Date().toLocaleDateString('sv-SE');
 const naD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 const rozdil = (a, b) => Math.round((naD(b) - naD(a)) / 864e5);
-const hezke = s => { const d = naD(s); return d.getUTCDate() + '. ' + (d.getUTCMonth() + 1) + '. ' + d.getUTCFullYear(); };
+const hezke = s => { const d = naD(s); return JAZYK === 'cs' ? d.getUTCDate() + '. ' + (d.getUTCMonth() + 1) + '. ' + d.getUTCFullYear()
+  : d.toLocaleDateString(LOKALE[JAZYK], { day: 'numeric', month: JAZYK === 'en' ? 'short' : 'numeric', year: 'numeric', timeZone: 'UTC' }); };
 function posun(s, op) {
   const m = /^(\d+)([dm])$/.exec(op || ''); if (!m || !s) return s;
   const d = naD(s);
@@ -153,20 +149,19 @@ function posun(s, op) {
   else { const den = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + Number(m[1])); d.setUTCDate(Math.min(den, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); }
   return d.toISOString().slice(0, 10);
 }
-function sklon(n, a, b, c) { return n === 1 ? a : n >= 2 && n <= 4 ? b : c; }
 
 function stavPolozky(p) {
   const dnes = dnesISO();
-  if (p.typ === 'pocasi' && !p.datum) return { druh: 'hlida', text: 'Hlídá počasí', stitek: null };
-  if (p.typ === 'pocasi') return { druh: 'pocasi', text: p.poznamka || 'Podle počasí je čas', stitek: 'Teď' };
+  if (p.typ === 'pocasi' && !p.datum) return { druh: 'hlida', text: t('hlidaPocasi'), stitek: null };
+  if (p.typ === 'pocasi') return { druh: 'pocasi', text: p.poznamka || t('podlePocasiCas'), stitek: t('ted') };
   const z = rozdil(dnes, p.datum);
   let text;
-  if (z > 1) text = 'za ' + z + ' ' + sklon(z, 'den', 'dny', 'dní');
-  else if (z === 1) text = 'zítra';
-  else if (z === 0) text = 'dnes';
-  else text = 'po termínu ' + (-z) + ' ' + sklon(-z, 'den', 'dny', 'dní');
+  if (z > 1) text = t('za', z);
+  else if (z === 1) text = t('zitra');
+  else if (z === 0) text = t('dnes');
+  else text = t('poTerminu', -z);
   const druh = z < 0 ? 'po' : z <= p.predem ? 'brzy' : 'ok';
-  return { druh, z, text, stitek: druh === 'ok' ? null : (z < 0 ? 'Po termínu' : z === 0 ? 'Dnes' : z === 1 ? 'Zítra' : z + ' ' + sklon(z, 'den', 'dny', 'dní')) };
+  return { druh, z, text, stitek: druh === 'ok' ? null : (z < 0 ? t('stPo') : z === 0 ? t('stDnes') : z === 1 ? t('stZitra') : t('dni', z)) };
 }
 const naRade = p => ['po', 'brzy', 'pocasi'].includes(stavPolozky(p).druh);
 const poradi = (a, b) => (a.datum || '9999').localeCompare(b.datum || '9999');
@@ -175,9 +170,9 @@ const poradi = (a, b) => (a.datum || '9999').localeCompare(b.datum || '9999');
 let TOKEN = ulozeno('token', '');
 try { localStorage.removeItem('heslo'); } catch (e) {}   // stará verze si pamatovala heslo – pryč s ním
 async function api(akce, data) {
-  const r = await fetch(N.API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ akce, token: TOKEN }, data || {})) });
+  const r = await fetch(N.API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ akce, token: TOKEN, jazyk: JAZYK }, data || {})) });
   const j = await r.json();
-  if (!j.ok) { if (j.prihlasit) odhlasit(j.chyba, true); throw new Error(j.chyba || 'Chyba serveru'); }
+  if (!j.ok) { if (j.prihlasit) odhlasit(j.chyba, true); throw new Error(j.chyba || t('chybaServeru')); }
   return j.data;
 }
 
@@ -194,7 +189,7 @@ async function nacti() {
 function radekPolozky(p) {
   const s = stavPolozky(p);
   const popis = p.typ === 'pocasi' ? s.text
-    : (p.typ === 'interval' ? 'Další ' : 'Do ') + hezke(p.datum) + (s.druh === 'ok' ? '' : '');
+    : t(p.typ === 'interval' ? 'dalsiD' : 'doD', hezke(p.datum));
   return el('button', { className: 'radek', type: 'button', onclick: () => otevriDetail(p) },
     el('span', { className: 'ikona ' + p.kategorie, html: IK[p.kategorie] || IK.jine }),
     el('span', { className: 'radek-text' }, el('b', { textContent: p.nazev }), el('small', { textContent: popis })),
@@ -204,10 +199,10 @@ function radekPolozky(p) {
 
 function hlavicka(nadpis, podnadpis, zpet) {
   return el('div', {},
-    zpet ? el('button', { className: 'zpet', type: 'button', onclick: () => prepni('prehled') }, el('span', { html: IK.zpet }), 'Přehled') : null,
+    zpet ? el('button', { className: 'zpet', type: 'button', onclick: () => prepni('prehled') }, el('span', { html: IK.zpet }), t('prehled')) : null,
     el('div', { className: 'hlava' },
       el('div', {}, el('h1', { textContent: nadpis }), podnadpis ? el('div', { className: 'datum', textContent: podnadpis }) : null),
-      zpet ? null : el('button', { className: 'kulate', type: 'button', 'aria-label': 'Nastavení notifikací', html: IK.zvonek, onclick: otevriNastaveni })));
+      zpet ? null : el('button', { className: 'kulate', type: 'button', 'aria-label': t('nastaveniNotif'), html: IK.zvonek, onclick: otevriNastaveni })));
 }
 
 function vykresli() {
@@ -221,7 +216,7 @@ function vykresli() {
 
 function vykresliPrehled(m) {
   const d = new Date();
-  m.append(hlavicka('Přehled', DNY[d.getDay()] + ', ' + d.getDate() + '. ' + MESICE[d.getMonth()]));
+  m.append(hlavicka(t('prehled'), dnesNadpis(d)));
   const vse = STAV.polozky.slice().sort(poradi);
   const rada = vse.filter(naRade).sort((a, b) => {
     const r = x => ({ po: 0, pocasi: 1, brzy: 2 })[stavPolozky(x).druh];
@@ -231,37 +226,37 @@ function vykresliPrehled(m) {
   // nastavení, které chybí
   if (!vse.length) {
     m.append(el('div', { className: 'karta hero klid' },
-      el('h2', { textContent: 'Začni tím, co máš v hlavě.' }),
-      el('p', { textContent: 'STK, Lítačka, daň z nemovitosti, zubař, očkování psa, narozeniny… Vyber si, co potřebuješ. Každý den v 9:00 ti připomenu, co se blíží, dokud to neodškrtneš.' }),
-      el('button', { className: 'btn btn-hlavni', type: 'button', textContent: 'Přidat první věc', onclick: otevriPridat })));
+      el('h2', { textContent: t('zacni') }),
+      el('p', { textContent: t('zacniP') }),
+      el('button', { className: 'btn btn-hlavni', type: 'button', textContent: t('prvniVec'), onclick: otevriPridat })));
   } else if (rada.length) {
     const p = rada[0], s = stavPolozky(p);
     m.append(el('div', { className: 'karta hero' + (s.druh === 'po' ? ' po' : '') },
-      el('h2', { textContent: p.typ === 'pocasi' ? p.nazev + '.' : p.nazev + ' ' + s.text + '.' }),
+      el('h2', { textContent: p.typ === 'pocasi' ? p.nazev + '.' : t('heroText', p.nazev, s.text) }),
       el('div', { className: 'kde', textContent: KAT[p.kategorie].nazev }),
-      el('p', { textContent: p.typ === 'pocasi' ? p.poznamka : (p.poznamka || (p.typ === 'termin' ? 'Platnost končí ' + hezke(p.datum) + '.' : 'Naplánováno na ' + hezke(p.datum) + '.')) }),
-      el('button', { className: 'btn btn-hlavni', type: 'button', textContent: 'Hotovo', onclick: () => otevriHotovo(p) })));
+      el('p', { textContent: p.typ === 'pocasi' ? p.poznamka : (p.poznamka || t(p.typ === 'termin' ? 'platnostKonci' : 'naplanovano', hezke(p.datum))) }),
+      el('button', { className: 'btn btn-hlavni', type: 'button', textContent: t('hotovo'), onclick: () => otevriHotovo(p) })));
   } else {
     const dalsi = vse.find(p => p.datum);
     m.append(el('div', { className: 'karta hero klid' },
-      el('h2', { textContent: 'Všechno v klidu.' }),
-      el('p', { textContent: dalsi ? 'Nejbližší: ' + dalsi.nazev + ' ' + stavPolozky(dalsi).text + '.' : 'Nic se neblíží.' })));
+      el('h2', { textContent: t('vKlidu') }),
+      el('p', { textContent: dalsi ? t('nejblizsi', dalsi.nazev, stavPolozky(dalsi).text) : t('nicSeNeblizi') })));
   }
 
   if (rada.length > 1) {
-    m.append(el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis', textContent: 'NA ŘADĚ' }), rada.slice(1).map(radekPolozky)));
+    m.append(el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis', textContent: t('naRade') }), rada.slice(1).map(radekPolozky)));
   }
 
   if (!STAV.pushPocet || !STAV.poloha) m.append(bannerNastaveni());
 
   // kategorie
-  const kat = el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis', textContent: 'OBLASTI' }));
+  const kat = el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis', textContent: t('oblasti') }));
   Object.keys(KAT).filter(k => vse.some(p => p.kategorie === k)).forEach(k => {
     const pol = vse.filter(p => p.kategorie === k);
     const blizko = pol.filter(p => p.datum).sort(poradi)[0];
     const cervena = pol.filter(p => stavPolozky(p).druh === 'po').length;
-    const popis = !pol.length ? 'Zatím nic' : cervena ? cervena + ' po termínu, celkem ' + pol.length
-      : pol.length + ' ' + sklon(pol.length, 'věc', 'věci', 'věcí') + (blizko ? ', nejbližší ' + blizko.nazev + ' ' + stavPolozky(blizko).text : '');
+    const popis = !pol.length ? t('zatimNic') : cervena ? t('katPo', cervena, pol.length)
+      : t('katVeci', pol.length) + (blizko ? t('katNejbl', blizko.nazev, stavPolozky(blizko).text) : '');
     kat.append(el('button', { className: 'radek', type: 'button', onclick: () => prepni('kat:' + k) },
       el('span', { className: 'ikona ' + k, html: IK[k] }),
       el('span', { className: 'radek-text' }, el('b', { textContent: KAT[k].nazev }), el('small', { textContent: popis, style: cervena ? 'color:var(--po);font-weight:600' : '' })),
@@ -269,37 +264,37 @@ function vykresliPrehled(m) {
   });
   kat.append(el('button', { className: 'radek', type: 'button', onclick: () => otevriPridat() },
     el('span', { className: 'ikona', html: IK.plus.replace('width="28" height="28"', 'width="22" height="22"') }),
-    el('span', { className: 'radek-text' }, el('b', { textContent: 'Přidat oblast' }), el('small', { textContent: 'Peníze, zdraví, zvířata, výročí…' })),
+    el('span', { className: 'radek-text' }, el('b', { textContent: t('pridatOblast') }), el('small', { textContent: t('pridatOblastP') })),
     el('span', { className: 'sipka', html: IK.sipka })));
   m.append(kat);
 
   // počasí
   const poc = el('div', { className: 'karta skryte', id: 'pocasiKarta' },
-    el('div', { className: 'karta-nadpis' }, el('span', { html: IK.mrak }), 'POČASÍ'), el('div', { className: 'pocasi', id: 'pocasi' }));
+    el('div', { className: 'karta-nadpis' }, el('span', { html: IK.mrak }), t('pocasi')), el('div', { className: 'pocasi', id: 'pocasi' }));
   m.append(poc);
   nactiPocasi();
 }
 
 function bannerNastaveni() {
   const chybi = [];
-  if (!STAV.pushPocet) chybi.push('notifikace');
-  if (!STAV.poloha) chybi.push('poloha pro počasí');
+  if (!STAV.pushPocet) chybi.push(t('chybiNotif'));
+  if (!STAV.poloha) chybi.push(t('chybiPoloha'));
   return el('div', { className: 'karta banner' },
     el('span', { className: 'ikona', html: IK.zvonek }),
     el('div', { style: 'flex:1' },
-      el('b', { textContent: 'Dokonči nastavení' }),
-      el('p', { textContent: 'Chybí ' + chybi.join(' a ') + '. Bez toho ti nemůžu připomínat.' }),
-      el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Nastavit', onclick: otevriNastaveni })));
+      el('b', { textContent: t('dokonci') }),
+      el('p', { textContent: t('chybi', chybi) }),
+      el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('nastavit'), onclick: otevriNastaveni })));
 }
 
 function vykresliSeznam(m, kat) {
-  m.append(hlavicka(kat ? KAT[kat].nazev : 'Všechno', null, true));
+  m.append(hlavicka(kat ? KAT[kat].nazev : t('vse'), null, true));
   const pol = STAV.polozky.filter(p => !kat || p.kategorie === kat).sort(poradi);
   const k = el('div', { className: 'karta' });
-  if (!pol.length) k.append(el('p', { className: 'prazdne', textContent: 'Zatím tu nic není.' }));
+  if (!pol.length) k.append(el('p', { className: 'prazdne', textContent: t('nicTuNeni') }));
   pol.forEach(p => k.append(radekPolozky(p)));
   m.append(k);
-  m.append(el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Přidat', onclick: () => otevriPridat(kat) }));
+  m.append(el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('pridat'), onclick: () => otevriPridat(kat) }));
 }
 
 /* ---------- počasí ---------- */
@@ -310,8 +305,8 @@ async function nactiPocasi() {
     const { lat, lon } = STAV.poloha;
     const j = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=Europe%2FPrague&forecast_days=7`).then(r => r.json());
     const box = $('pocasi'); if (!box) return;
-    box.replaceChildren(...j.daily.time.map((t, i) => el('div', {},
-      el('b', { textContent: i === 0 ? 'Dnes' : DNY_KR[naD(t).getUTCDay()] }),
+    box.replaceChildren(...j.daily.time.map((d, i) => el('div', {},
+      el('b', { textContent: i === 0 ? t('stDnes') : denKratce(naD(d)) }),
       el('div', { className: 'ik', textContent: WMO(j.daily.weathercode[i]), 'aria-hidden': 'true' }),
       el('div', { className: 't' }, el('strong', { textContent: Math.round(j.daily.temperature_2m_max[i]) + '°' }), el('br'), Math.round(j.daily.temperature_2m_min[i]) + '°'))));
     $('pocasiKarta').classList.remove('skryte');
@@ -342,24 +337,25 @@ function otevriPridat(kat) {
       pocet ? el('span', { className: 'stitek', textContent: pocet + '' }) : null,
       el('span', { className: 'sipka', html: IK.sipka })));
   });
-  panel('Co hlídat?', karta,
-    el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Vlastní připomínka', onclick: () => otevriFormular({ kategorie: 'jine', typ: 'termin', opakovani: '', predem: 7, nazev: '' }) }));
+  panel(t('coHlidat'), karta,
+    el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('vlastni'), onclick: () => otevriFormular({ kategorie: 'jine', typ: 'termin', opakovani: '', predem: 7, nazev: '' }) }));
 }
 
 function otevriSablony(k) {
   const karta = el('div', { className: 'karta' });
-  SABLONY[k].forEach(s => {
-    const uz = !s.doplnit && STAV.polozky.some(p => p.nazev === s.nazev);
+  SABLONY[k].forEach(s0 => {
+    const s = sablonaJ(s0), nazvy = nazvySablony(s0);
+    const uz = !s.doplnit && STAV.polozky.some(p => nazvy.includes(p.nazev));
     karta.append(el('button', { className: 'radek', type: 'button', onclick: () => otevriFormular(Object.assign({ kategorie: k, zpet: k }, s)) },
       el('span', { className: 'ikona ' + k, html: IK[k] }),
       el('span', { className: 'radek-text' }, el('b', { textContent: s.nazev.replace(/ – $/, '') }),
-        el('small', { textContent: s.typ === 'pocasi' ? 'Podle počasí' : (OPAKOVANI.find(o => o[0] === s.opakovani) || OPAKOVANI[0])[1] })),
-      uz ? el('span', { className: 'stitek', textContent: 'Hlídám' }) : null,
+        el('small', { textContent: s.typ === 'pocasi' ? t('podlePocasi') : (OPAKOVANI().find(o => o[0] === s.opakovani) || OPAKOVANI()[0])[1] })),
+      uz ? el('span', { className: 'stitek', textContent: t('hlidam') }) : null,
       el('span', { className: 'sipka', html: IK.sipka })));
   });
   const p = panel(KAT[k].nazev, karta,
-    el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Vlastní připomínka v této oblasti', onclick: () => otevriFormular({ kategorie: k, zpet: k, typ: 'termin', opakovani: '', predem: 7, nazev: '' }) }));
-  p.insertBefore(el('button', { className: 'zpet', type: 'button', onclick: () => otevriPridat() }, el('span', { html: IK.zpet }), 'Oblasti'), p.children[1]);
+    el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('vlastniOblast'), onclick: () => otevriFormular({ kategorie: k, zpet: k, typ: 'termin', opakovani: '', predem: 7, nazev: '' }) }));
+  p.insertBefore(el('button', { className: 'zpet', type: 'button', onclick: () => otevriPridat() }, el('span', { html: IK.zpet }), t('oblastiZpet')), p.children[1]);
 }
 
 function moznosti(sel, pole, hodnota) {
@@ -370,7 +366,7 @@ function moznosti(sel, pole, hodnota) {
 }
 // šablona, ze které položka vznikla (podle oblasti a názvu)
 function najdiSablonu(kat, nazev) {
-  return (SABLONY[kat] || []).find(s => s.doplnit ? (nazev || '').startsWith(s.nazev) : s.nazev === nazev) || null;
+  return (SABLONY[kat] || []).find(s => nazvySablony(s).some(n => s.doplnit ? (nazev || '').startsWith(n) : n === nazev)) || null;
 }
 
 function otevriFormular(v) {
@@ -378,13 +374,13 @@ function otevriFormular(v) {
   const typ = v.typ;
   // u šablony jsou oblast a druh dané, ve formuláři se nezobrazují
   const sablona = !!najdiSablonu(v.kategorie, v.nazev) && (typ === 'termin' || typ === 'interval' || typ === 'pocasi');
-  const fNazev = el('input', { id: 'fNazev', value: v.nazev || '', maxLength: 60, placeholder: 'Např. Pojištění domácnosti' });
+  const fNazev = el('input', { id: 'fNazev', value: v.nazev || '', maxLength: 60, placeholder: t('napr') });
   const fKat = moznosti(el('select', { id: 'fKat' }), Object.entries(KAT).map(([k, x]) => [k, x.nazev]), v.kategorie);
   const fDatum = el('input', { id: 'fDatum', type: 'date' });
-  const fOpak = moznosti(el('select', { id: 'fOpak' }), OPAKOVANI, v.opakovani || '');
-  const fPredem = moznosti(el('select', { id: 'fPredem' }), PREDEM.map(d => [d, d === 0 ? 'Až v den termínu' : d + ' ' + sklon(d, 'den', 'dny', 'dní') + ' předem']), v.predem ?? 7);
-  const fTyp = moznosti(el('select', { id: 'fTyp' }), [['termin', 'Platí do (doklad, STK, pojistka…)'], ['interval', 'Pravidelně (servis, kontrola…)']], typ === 'pocasi' ? 'termin' : typ);
-  const fPozn = el('input', { id: 'fPozn', value: v.poznamka ?? v.pozn ?? '', maxLength: 300, placeholder: 'Nepovinné' });
+  const fOpak = moznosti(el('select', { id: 'fOpak' }), OPAKOVANI(), v.opakovani || '');
+  const fPredem = moznosti(el('select', { id: 'fPredem' }), PREDEM.map(d => [d, d === 0 ? t('predem0') : t('predemN', d)]), v.predem ?? 7);
+  const fTyp = moznosti(el('select', { id: 'fTyp' }), [['termin', t('typTermin')], ['interval', t('typInterval')]], typ === 'pocasi' ? 'termin' : typ);
+  const fPozn = el('input', { id: 'fPozn', value: v.poznamka ?? v.pozn ?? '', maxLength: 300, placeholder: t('nepovinne') });
   const chyba = el('div', { className: 'chyba', role: 'alert' });
   const lblDatum = el('label', { htmlFor: 'fDatum' });
   const napDatum = el('p', { className: 'napoveda' });
@@ -396,66 +392,66 @@ function otevriFormular(v) {
   }
   if (v.doplnit) setTimeout(() => { fNazev.focus(); fNazev.setSelectionRange(fNazev.value.length, fNazev.value.length); }, 350);
   function popisky() {
-    const t = fTyp.value;
-    if (t === 'interval' && !upravuji) { lblDatum.textContent = 'Kdy naposledy hotovo'; napDatum.textContent = 'Další termín dopočítám podle opakování.'; if (!fDatum.value) fDatum.value = dnesISO(); }
-    else if (t === 'interval') { lblDatum.textContent = 'Další termín'; napDatum.textContent = ''; }
-    else { lblDatum.textContent = 'Platí do'; napDatum.textContent = 'Datum, kdy platnost končí nebo kdy je termín.'; }
+    const ty = fTyp.value;
+    if (ty === 'interval' && !upravuji) { lblDatum.textContent = t('kdyNaposledy'); napDatum.textContent = t('dopocitam'); if (!fDatum.value) fDatum.value = dnesISO(); }
+    else if (ty === 'interval') { lblDatum.textContent = t('dalsiTermin'); napDatum.textContent = ''; }
+    else { lblDatum.textContent = t('platiDo'); napDatum.textContent = t('platiDoNap'); }
   }
   fTyp.onchange = popisky; popisky();
 
   const pocasi = typ === 'pocasi';
-  const ulozit = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: upravuji ? 'Uložit změny' : 'Začít hlídat' });
+  const ulozit = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: upravuji ? t('ulozitZmeny') : t('zacitHlidat') });
   ulozit.onclick = async () => {
     chyba.textContent = '';
     const nazev = fNazev.value.trim();
-    if (nazev.length < 2) { chyba.textContent = 'Napiš, co se má hlídat.'; fNazev.focus(); return; }
+    if (nazev.length < 2) { chyba.textContent = t('napisCo'); fNazev.focus(); return; }
     let datum = '';
     if (!pocasi) {
-      if (!fDatum.value) { chyba.textContent = 'Vyplň datum.'; fDatum.focus(); return; }
+      if (!fDatum.value) { chyba.textContent = t('vyplnDatum'); fDatum.focus(); return; }
       datum = fTyp.value === 'interval' && !upravuji ? posun(fDatum.value, fOpak.value) : fDatum.value;
-      if (fTyp.value === 'interval' && !fOpak.value) { chyba.textContent = 'U pravidelné věci vyber, jak často.'; return; }
+      if (fTyp.value === 'interval' && !fOpak.value) { chyba.textContent = t('jakCasto'); return; }
     }
     ulozit.disabled = true;
     try {
       await api('ulozit', { polozka: { id: v.id, kategorie: sablona ? v.kategorie : fKat.value, nazev, typ: pocasi ? 'pocasi' : fTyp.value, datum,
         opakovani: pocasi ? '' : fOpak.value, predem: pocasi ? 0 : fPredem.value, pravidlo: v.pravidlo, poznamka: fPozn.value } });
-      zavriPanel(); toast(upravuji ? 'Uloženo' : 'Hlídám: ' + nazev); await nacti();
+      zavriPanel(); toast(upravuji ? t('ulozeno') : t('hlidamX', nazev)); await nacti();
       if (!STAV.pushPocet) setTimeout(otevriNastaveni, 600);
       else if (!upravuji && v.zpet && SABLONY[v.zpet]) otevriSablony(v.zpet);   // zůstat v seznamu oblasti
     } catch (e) { chyba.textContent = e.message; ulozit.disabled = false; }
   };
 
-  const pole = [el('label', { htmlFor: 'fNazev', textContent: 'Co' }), fNazev];
-  if (!sablona) pole.push(el('label', { htmlFor: 'fKat', textContent: 'Oblast' }), fKat);
+  const pole = [el('label', { htmlFor: 'fNazev', textContent: t('lCo') }), fNazev];
+  if (!sablona) pole.push(el('label', { htmlFor: 'fKat', textContent: t('lOblast') }), fKat);
   if (pocasi) {
-    pole.push(el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: (v.poznamka || v.pozn || '') + ' ' + POCASI_POPIS }));
+    pole.push(el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: (v.poznamka || v.pozn || '') + ' ' + t('pocasiPopis') }));
   } else {
-    if (!sablona) pole.push(el('label', { htmlFor: 'fTyp', textContent: 'Druh' }), fTyp);
+    if (!sablona) pole.push(el('label', { htmlFor: 'fTyp', textContent: t('lDruh') }), fTyp);
     pole.push(lblDatum, fDatum, napDatum);
     // u šablony „platí do“ (doklady, pojistky…) stačí datum a kdy připomínat; opakování zůstává ze šablony
-    if (!sablona || fTyp.value === 'interval') pole.push(el('label', { htmlFor: 'fOpak', textContent: 'Opakování' }), fOpak);
-    pole.push(el('label', { htmlFor: 'fPredem', textContent: 'Začít připomínat' }), fPredem,
-      el('p', { className: 'napoveda', textContent: 'Od té doby ti připomenu každý den v 9:00, dokud to neodškrtneš.' }));
-    if (!sablona) pole.push(el('label', { htmlFor: 'fPozn', textContent: 'Poznámka' }), fPozn);
+    if (!sablona || fTyp.value === 'interval') pole.push(el('label', { htmlFor: 'fOpak', textContent: t('lOpak') }), fOpak);
+    pole.push(el('label', { htmlFor: 'fPredem', textContent: t('lPredem') }), fPredem,
+      el('p', { className: 'napoveda', textContent: t('kazdyDen') }));
+    if (!sablona) pole.push(el('label', { htmlFor: 'fPozn', textContent: t('lPozn') }), fPozn);
   }
-  panel(upravuji ? 'Upravit' : (v.nazev || 'Nová připomínka'), el('div', { className: 'karta' }, ...pole), chyba, ulozit);
+  panel(upravuji ? t('upravit') : (v.nazev || t('novaPrip')), el('div', { className: 'karta' }, ...pole), chyba, ulozit);
 }
 
 function otevriDetail(p) {
   const s = stavPolozky(p);
   const info = el('div', { className: 'karta' },
     el('div', { className: 'karta-nadpis', textContent: KAT[p.kategorie].nazev.toUpperCase() }),
-    el('p', { style: 'margin:10px 0 0;font-size:19px;font-weight:600', textContent: p.typ === 'pocasi' ? (p.datum ? 'Je čas' : 'Hlídá počasí') : (p.typ === 'termin' ? 'Platí do ' : 'Další termín ') + hezke(p.datum) }),
-    p.typ !== 'pocasi' ? el('p', { className: 'napoveda', style: 'font-size:16px', textContent: s.text.charAt(0).toUpperCase() + s.text.slice(1) + (p.opakovani ? ', ' + (OPAKOVANI.find(o => o[0] === p.opakovani) || ['', ''])[1].toLowerCase() : '') }) : null,
+    el('p', { style: 'margin:10px 0 0;font-size:19px;font-weight:600', textContent: p.typ === 'pocasi' ? (p.datum ? t('jeCas') : t('hlidaPocasi')) : t(p.typ === 'termin' ? 'platiDoD' : 'dalsiTerminD', hezke(p.datum)) }),
+    p.typ !== 'pocasi' ? el('p', { className: 'napoveda', style: 'font-size:16px', textContent: s.text.charAt(0).toUpperCase() + s.text.slice(1) + (p.opakovani ? ', ' + (OPAKOVANI().find(o => o[0] === p.opakovani) || ['', ''])[1].toLowerCase() : '') }) : null,
     p.poznamka ? el('p', { style: 'margin:12px 0 0;color:var(--text2)', textContent: p.poznamka }) : null,
-    p.naposledyHotovo ? el('p', { className: 'napoveda', textContent: 'Naposledy hotovo ' + hezke(p.naposledyHotovo) }) : null);
-  const hot = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: 'Hotovo', onclick: () => otevriHotovo(p) });
-  const upr = el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Upravit', onclick: () => otevriFormular(p) });
-  const sm = el('button', { className: 'btn btn-cerveny', type: 'button', textContent: 'Smazat' });
+    p.naposledyHotovo ? el('p', { className: 'napoveda', textContent: t('naposledyHotovo', hezke(p.naposledyHotovo)) }) : null);
+  const hot = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: t('hotovo'), onclick: () => otevriHotovo(p) });
+  const upr = el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('upravit'), onclick: () => otevriFormular(p) });
+  const sm = el('button', { className: 'btn btn-cerveny', type: 'button', textContent: t('smazat') });
   sm.onclick = async () => {
-    if (sm.dataset.potvrd !== '1') { sm.dataset.potvrd = '1'; sm.textContent = 'Opravdu smazat?'; return; }
+    if (sm.dataset.potvrd !== '1') { sm.dataset.potvrd = '1'; sm.textContent = t('opravduSmazat'); return; }
     sm.disabled = true;
-    try { await api('smazat', { id: p.id }); zavriPanel(); toast('Smazáno'); nacti(); } catch (e) { toast(e.message); sm.disabled = false; }
+    try { await api('smazat', { id: p.id }); zavriPanel(); toast(t('smazano')); nacti(); } catch (e) { toast(e.message); sm.disabled = false; }
   };
   panel(p.nazev, info, (p.typ !== 'pocasi' || p.datum) ? hot : null, el('div', { className: 'dve-tlacitka' }, upr, sm));
 }
@@ -463,98 +459,99 @@ function otevriDetail(p) {
 function otevriHotovo(p) {
   // počasí a jednorázové: hned; opakované: potvrdit nové datum
   const potvrd = async (novy) => {
-    try { await api('hotovo', { id: p.id, novyDatum: novy }); zavriPanel(); toast('Hotovo, dobrá práce.'); nacti(); }
+    try { await api('hotovo', { id: p.id, novyDatum: novy }); zavriPanel(); toast(t('dobraPrace')); nacti(); }
     catch (e) { toast(e.message); }
   };
   if (p.typ === 'pocasi' || !p.opakovani) return potvrd();
   const navrh = posun(p.typ === 'termin' ? p.datum : dnesISO(), p.opakovani);
   const f = el('input', { type: 'date', id: 'hDatum', value: navrh });
-  const b = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: 'Potvrdit', onclick: () => { b.disabled = true; potvrd(f.value || navrh); } });
-  panel('Hotovo: ' + p.nazev,
+  const b = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: t('potvrdit'), onclick: () => { b.disabled = true; potvrd(f.value || navrh); } });
+  panel(t('hotovoX', p.nazev),
     el('div', { className: 'karta' },
-      el('label', { htmlFor: 'hDatum', textContent: p.typ === 'termin' ? 'Nově platí do' : 'Příště' }), f,
-      el('p', { className: 'napoveda', textContent: p.typ === 'termin' ? 'Doplnil jsem podle opakování, uprav, pokud je jinak (třeba nová Lítačka od jiného dne).' : 'Spočítáno od dneška.' })),
+      el('label', { htmlFor: 'hDatum', textContent: p.typ === 'termin' ? t('noveDo') : t('pristen') }), f,
+      el('p', { className: 'napoveda', textContent: p.typ === 'termin' ? t('doplnil') : t('odDneska') })),
     b);
 }
 
 /* ---------- nastavení: notifikace a poloha ---------- */
 function otevriNastaveni() {
-  const stavPush = el('p', { className: 'napoveda', textContent: STAV.pushPocet ? 'Zapnuto na ' + STAV.pushPocet + ' ' + sklon(STAV.pushPocet, 'zařízení', 'zařízeních', 'zařízeních') + '.' : 'Zatím vypnuto.' });
-  const bPush = el('button', { className: 'btn ' + (STAV.pushPocet ? 'btn-tichy' : 'btn-hlavni'), type: 'button', textContent: STAV.pushPocet ? 'Zapnout i na tomhle telefonu' : 'Zapnout notifikace' });
+  const stavPush = el('p', { className: 'napoveda', textContent: STAV.pushPocet ? t('zapnutoNa', STAV.pushPocet) : t('vypnuto') });
+  const bPush = el('button', { className: 'btn ' + (STAV.pushPocet ? 'btn-tichy' : 'btn-hlavni'), type: 'button', textContent: STAV.pushPocet ? t('zapnoutI') : t('zapnoutNotif') });
   bPush.onclick = async () => {
-    bPush.disabled = true; bPush.textContent = 'Zapínám…';
+    bPush.disabled = true; bPush.textContent = t('zapinam');
     const id = await ziskejPushId();
     if (!id) {
-      stavPush.textContent = !pushPodporovan() && jeIOS && !jeNaPlose ? 'Na iPhonu nejdřív přidej appku na plochu (Sdílet → Přidat na plochu) a otevři ji odtamtud.' : 'Notifikace nejsou povolené. Povol je v nastavení telefonu a zkus to znovu.';
-      bPush.disabled = false; bPush.textContent = 'Zkusit znovu'; return;
+      stavPush.textContent = !pushPodporovan() && jeIOS && !jeNaPlose ? t('iosPlocha') : t('nepovoleno');
+      bPush.disabled = false; bPush.textContent = t('znovu'); return;
     }
-    try { await api('push', { pushId: id }); toast('Notifikace zapnuté'); await nacti(); otevriNastaveni(); }
-    catch (e) { stavPush.textContent = e.message; bPush.disabled = false; bPush.textContent = 'Zkusit znovu'; }
+    try { await api('push', { pushId: id }); toast(t('notifZapnute')); await nacti(); otevriNastaveni(); }
+    catch (e) { stavPush.textContent = e.message; bPush.disabled = false; bPush.textContent = t('znovu'); }
   };
-  const bTest = el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Poslat zkušební', onclick: async () => { try { await api('test'); toast('Odesláno'); } catch (e) { toast(e.message); } } });
+  const bTest = el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('zkusebni'), onclick: async () => { try { await api('test'); toast(t('odeslano')); } catch (e) { toast(e.message); } } });
 
-  const stavPol = el('p', { className: 'napoveda', textContent: STAV.poloha ? 'Nastaveno.' : 'Potřebuju ji kvůli počasí (mráz, přezutí).' });
-  const bPol = el('button', { className: 'btn ' + (STAV.poloha ? 'btn-tichy' : 'btn-hlavni'), type: 'button', textContent: STAV.poloha ? 'Aktualizovat polohu' : 'Použít moji polohu' });
+  const stavPol = el('p', { className: 'napoveda', textContent: STAV.poloha ? t('nastaveno') : t('polohaProc') });
+  const bPol = el('button', { className: 'btn ' + (STAV.poloha ? 'btn-tichy' : 'btn-hlavni'), type: 'button', textContent: STAV.poloha ? t('aktualizovat') : t('pouzitPolohu') });
   bPol.onclick = () => {
-    if (!navigator.geolocation) { stavPol.textContent = 'Tenhle prohlížeč polohu neumí.'; return; }
+    if (!navigator.geolocation) { stavPol.textContent = t('polohaNeumi'); return; }
     bPol.disabled = true;
     navigator.geolocation.getCurrentPosition(async pos => {
-      try { await api('poloha', { lat: pos.coords.latitude, lon: pos.coords.longitude }); toast('Poloha uložena'); await nacti(); otevriNastaveni(); }
+      try { await api('poloha', { lat: pos.coords.latitude, lon: pos.coords.longitude }); toast(t('polohaUlozena')); await nacti(); otevriNastaveni(); }
       catch (e) { stavPol.textContent = e.message; bPol.disabled = false; }
-    }, () => { stavPol.textContent = 'Polohu se nepodařilo zjistit. Povol ji pro tuhle appku.'; bPol.disabled = false; }, { timeout: 15000, maximumAge: 600000 });
+    }, () => { stavPol.textContent = t('polohaChyba'); bPol.disabled = false; }, { timeout: 15000, maximumAge: 600000 });
   };
 
-  panel('Nastavení',
-    el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, 'NOTIFIKACE'),
-      el('p', { style: 'margin:12px 0 4px', textContent: 'Každý den v 9:00, dokud věc neodškrtneš.' }), stavPush, el('div', { style: 'margin-top:12px' }, bPush),
+  panel(t('nastaveni'),
+    el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, t('notifikace')),
+      el('p', { style: 'margin:12px 0 4px', textContent: t('notifPopis') }), stavPush, el('div', { style: 'margin-top:12px' }, bPush),
       STAV.pushPocet ? el('div', { style: 'margin-top:10px' }, bTest) : null),
-    el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, 'POLOHA'), stavPol, el('div', { style: 'margin-top:12px' }, bPol)),
+    el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, t('poloha')), stavPol, el('div', { style: 'margin-top:12px' }, bPol)),
     STAV.ucet && STAV.ucet.admin ? kartaPozvanek() : null,
-    el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, 'ÚČET'),
+    el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, t('ucet')),
       el('p', { style: 'margin:12px 0 0', textContent: (STAV.ucet && STAV.ucet.email) || ulozeno('email', '') }),
-      el('div', { style: 'margin-top:12px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Změnit heslo', onclick: otevriZmenuHesla })),
-      STAV.ucet && !STAV.ucet.admin ? el('div', { style: 'margin-top:10px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Smazat účet', onclick: otevriSmazaniUctu })) : null),
-    el('button', { className: 'btn btn-cerveny', type: 'button', textContent: 'Odhlásit', onclick: () => { zavriPanel(); odhlasit(''); } }));
+      el('div', { style: 'margin-top:12px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('zmenitHeslo'), onclick: otevriZmenuHesla })),
+      STAV.ucet && !STAV.ucet.admin ? el('div', { style: 'margin-top:10px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('smazatUcet'), onclick: otevriSmazaniUctu })) : null),
+    el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, t('jazyk')),
+      el('p', { className: 'napoveda', style: 'margin:12px 2px 0', textContent: t('jazykPopis') }), volbaJazyka(async j => { await nacti().catch(() => {}); otevriNastaveni(); })),
+    el('button', { className: 'btn btn-cerveny', type: 'button', textContent: t('odhlasit'), onclick: () => { zavriPanel(); odhlasit(''); } }));
 }
 
 /* pozvánky (jen správce): kód, sdílení, nový kód, vypnutí registrace */
 function kartaPozvanek() {
   const u = STAV.ucet;
   const odkaz = location.origin + BASE + '?pozvanka=' + encodeURIComponent(u.pozvanka || '');
-  const text = 'Zvu tě do appky Osobní asistent. Hlídá termíny a údržbu (STK, doklady, servis, zubař…) a ráno v 9:00 připomene, co je potřeba. ' +
-    'Otevři odkaz, zaregistruj se svým e-mailem a pak si appku přidej na plochu: ' + odkaz;
+  const text = t('pozvText', odkaz);
   const zmen = async data => { try { const r = await api('pozvanka', data); Object.assign(STAV.ucet, r); otevriNastaveni(); } catch (e) { toast(e.message); } };
-  const bSdilet = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: 'Poslat pozvánku', onclick: async () => {
-    if (navigator.share) { try { await navigator.share({ title: 'Osobní asistent', text }); } catch (e) {} return; }
-    try { await navigator.clipboard.writeText(text); toast('Pozvánka zkopírovaná'); } catch (e) { toast(odkaz); }
+  const bSdilet = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: t('poslatPozv'), onclick: async () => {
+    if (navigator.share) { try { await navigator.share({ title: t('appka'), text }); } catch (e) {} return; }
+    try { await navigator.clipboard.writeText(text); toast(t('pozvZkop')); } catch (e) { toast(odkaz); }
   } });
-  const k = el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, 'POZVÁNKY'));
+  const k = el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis' }, t('pozvanky')));
   if (u.pozvanka) {
-    k.append(el('p', { style: 'margin:12px 0 4px' }, 'Kód: ', el('b', { textContent: u.pozvanka, style: 'letter-spacing:2px' })),
-      el('p', { className: 'napoveda', textContent: 'Kdo má kód, může si založit účet. Účty: ' + u.pocetUctu + ' z ' + u.maxUctu + '. Každý vidí jen svoje věci; v tabulce na tvém Google účtu je vidíš i ty.' }),
+    k.append(el('p', { style: 'margin:12px 0 4px' }, t('kod'), el('b', { textContent: u.pozvanka, style: 'letter-spacing:2px' })),
+      el('p', { className: 'napoveda', textContent: t('pozvInfo', u.pocetUctu, u.maxUctu) }),
       el('div', { style: 'margin-top:12px' }, bSdilet),
       el('div', { className: 'dve-tlacitka', style: 'margin-top:10px' },
-        el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Nový kód', onclick: () => zmen({ nova: true }) }),
-        el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Vypnout registraci', onclick: () => zmen({ vypnout: true }) })));
+        el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('novyKod'), onclick: () => zmen({ nova: true }) }),
+        el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('vypnoutReg'), onclick: () => zmen({ vypnout: true }) })));
   } else {
-    k.append(el('p', { className: 'napoveda', textContent: 'Registrace je vypnutá. Účty: ' + u.pocetUctu + ' z ' + u.maxUctu + '.' }),
-      el('div', { style: 'margin-top:12px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: 'Zapnout registraci', onclick: () => zmen({ nova: true }) })));
+    k.append(el('p', { className: 'napoveda', textContent: t('regVypnuta', u.pocetUctu, u.maxUctu) }),
+      el('div', { style: 'margin-top:12px' }, el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('zapnoutReg'), onclick: () => zmen({ nova: true }) })));
   }
   return k;
 }
 
 function otevriSmazaniUctu() {
   const ch = el('div', { className: 'chyba', role: 'alert' });
-  const b = el('button', { className: 'btn btn-cerveny', type: 'submit', textContent: 'Smazat účet i všechny připomínky', style: 'margin-top:16px' });
+  const b = el('button', { className: 'btn btn-cerveny', type: 'submit', textContent: t('smazatVse'), style: 'margin-top:16px' });
   const f = el('form', { noValidate: true },
-    el('p', { textContent: 'Smažu tvůj účet a všechno, co hlídáš. Nejde to vrátit.' }),
-    ...poleHesla('sHeslo', 'Heslo pro potvrzení', 'current-password'), b, ch);
+    el('p', { textContent: t('smazuUcet') }),
+    ...poleHesla('sHeslo', t('hesloPotvrzeni'), 'current-password'), b, ch);
   f.onsubmit = async e => {
     e.preventDefault(); b.disabled = true;
-    try { await api('smazatUcet', { heslo: $('sHeslo').value }); zavriPanel(); odhlasit('Účet je smazaný.', true); }
+    try { await api('smazatUcet', { heslo: $('sHeslo').value }); zavriPanel(); odhlasit(t('ucetSmazan'), true); }
     catch (x) { ch.textContent = x.message; b.disabled = false; }
   };
-  panel('Smazat účet', f);
+  panel(t('smazatUcet'), f);
 }
 
 /* ---------- OneSignal ---------- */
@@ -606,24 +603,26 @@ async function prihlasen(r) {           // odpověď serveru po přihlášení /
 /* přihlašovací obrazovka: přihlášení / registrace / zapomenuté heslo */
 const MIN_HESLO = 6;
 let REGISTRACE = false;
+let LOGIN_REZIM = 'prihlaseni';
 function poleHesla(id, popisek, auto) {
   return [el('label', { htmlFor: id, textContent: popisek }),
     el('input', { id, type: 'password', autocomplete: auto, autocapitalize: 'off', required: true })];
 }
 function poleEmailu(hodnota) {
-  return [el('label', { htmlFor: 'lEmail', textContent: 'E-mail' }),
+  return [el('label', { htmlFor: 'lEmail', textContent: t('email') }),
     el('input', { id: 'lEmail', type: 'email', autocomplete: 'username', autocapitalize: 'off', inputMode: 'email', value: hodnota || '' })];
 }
 function kontrolaNovych(a, b) {
-  if (a.length < MIN_HESLO) return 'Heslo musí mít aspoň ' + MIN_HESLO + ' znaků.';
-  if (a !== b) return 'Hesla se neshodují.';
+  if (a.length < MIN_HESLO) return t('hesloMin', MIN_HESLO);
+  if (a !== b) return t('neshoda');
   return '';
 }
 function verejne(akce, data) {   // volání bez přihlášení
-  return fetch(N.API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ akce }, data || {})) })
-    .then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.chyba || 'Chyba serveru'); return j.data; });
+  return fetch(N.API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ akce, jazyk: JAZYK }, data || {})) })
+    .then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.chyba || t('chybaServeru')); return j.data; });
 }
 function loginRezim(rezim) {
+  LOGIN_REZIM = rezim;
   const f = $('lForm'); f.replaceChildren(); $('lChyba').textContent = '';
   const tlacitko = t => el('button', { className: 'btn btn-hlavni', type: 'submit', textContent: t, style: 'margin-top:16px' });
   const odkaz = (t, fn) => el('button', { className: 'btn btn-tichy', type: 'button', textContent: t, style: 'margin-top:10px', onclick: fn });
@@ -636,65 +635,65 @@ function loginRezim(rezim) {
   };
 
   if (rezim === 'registrace') {
-    $('lPopis').textContent = 'Založ si vlastní účet. Uvidíš v něm jen svoje připomínky.';
+    $('lPopis').textContent = t('regPopis');
     const info = el('p', { className: 'napoveda' });
     const krok2 = el('div', { className: 'skryte' },
-      el('label', { htmlFor: 'lKod', textContent: 'Kód z e-mailu' }),
+      el('label', { htmlFor: 'lKod', textContent: t('kodEmail') }),
       el('input', { id: 'lKod', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, pattern: '[0-9]*' }),
-      ...poleHesla('lNove', 'Heslo', 'new-password'), ...poleHesla('lNove2', 'Heslo znovu', 'new-password'),
-      el('p', { className: 'napoveda', textContent: 'Aspoň ' + MIN_HESLO + ' znaků.' }));
-    const bOdeslat = tlacitko('Poslat ověřovací kód');
-    f.append(el('label', { htmlFor: 'lPozv', textContent: 'Pozvánkový kód' }),
+      ...poleHesla('lNove', t('heslo'), 'new-password'), ...poleHesla('lNove2', t('hesloZnovu'), 'new-password'),
+      el('p', { className: 'napoveda', textContent: t('aspon', MIN_HESLO) }));
+    const bOdeslat = tlacitko(t('poslatOver'));
+    f.append(el('label', { htmlFor: 'lPozv', textContent: t('pozvKod') }),
       el('input', { id: 'lPozv', autocapitalize: 'characters', autocomplete: 'off', value: POZVANKA_URL || '' }),
       ...poleEmailu(''), info, krok2, bOdeslat,
-      el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: 'Připomínky se ukládají v Google tabulce správce appky, který k nim má přístup.' }),
-      odkaz('Už mám účet', () => loginRezim('prihlaseni')));
+      el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: t('ukladaSe') }),
+      odkaz(t('mamUcet'), () => loginRezim('prihlaseni')));
     let poslano = false;
     f.onsubmit = e => {
       e.preventDefault();
       const pozvanka = $('lPozv').value.trim(), em = $('lEmail').value.trim();
       if (!poslano) return zamkni(async () => {
-        if (!pozvanka) throw new Error('Vyplň pozvánkový kód.');
-        if (!/^\S+@\S+\.\S+$/.test(em)) throw new Error('Zadej platný e-mail.');
+        if (!pozvanka) throw new Error(t('vyplnPozv'));
+        if (!/^\S+@\S+\.\S+$/.test(em)) throw new Error(t('platnyEmail'));
         const r = await verejne('registraceKod', { email: em, pozvanka });
-        poslano = true; krok2.classList.remove('skryte'); bOdeslat.textContent = 'Založit účet';
-        info.textContent = 'Kód odešel na ' + r.email + '. Podívej se i do spamu.'; $('lKod').focus();
+        poslano = true; krok2.classList.remove('skryte'); bOdeslat.textContent = t('zalozit');
+        info.textContent = t('kodOdesel', r.email); $('lKod').focus();
       });
       zamkni(async () => {
-        const kod = $('lKod').value.trim(); if (!/^\d{6}$/.test(kod)) throw new Error('Zadej 6místný kód z e-mailu.');
+        const kod = $('lKod').value.trim(); if (!/^\d{6}$/.test(kod)) throw new Error(t('zadejKod'));
         const a = $('lNove').value, c = kontrolaNovych(a, $('lNove2').value); if (c) throw new Error(c);
         await prihlasen(await verejne('registrovat', { email: em, pozvanka, kod, heslo: a }));
-        toast('Účet založen. Zapni si notifikace.');
+        toast(t('zalozeno'));
         setTimeout(otevriNastaveni, 600);
       });
     };
   } else if (rezim === 'kod') {
-    $('lPopis').textContent = 'Pošlu ti na e-mail 6místný kód. Platí 15 minut.';
+    $('lPopis').textContent = t('kodPopis');
     const info = el('p', { className: 'napoveda' });
-    const bPoslat = odkaz('Poslat kód na e-mail', async () => {
+    const bPoslat = odkaz(t('poslatKod'), async () => {
       chyba(''); bPoslat.disabled = true;
-      try { const r = await verejne('zapomenute', { email: email() }); info.textContent = 'Kód odešel na ' + r.email + '. Podívej se i do spamu.'; $('lKod').focus(); }
+      try { const r = await verejne('zapomenute', { email: email() }); info.textContent = t('kodOdesel', r.email); $('lKod').focus(); }
       catch (x) { chyba(x.message); bPoslat.disabled = false; return; }
-      setTimeout(() => { bPoslat.disabled = false; bPoslat.textContent = 'Poslat znovu'; }, 60000);
+      setTimeout(() => { bPoslat.disabled = false; bPoslat.textContent = t('poslatZnovu'); }, 60000);
     });
     f.append(...poleEmailu(ulozeno('email', '')), bPoslat, info,
-      el('label', { htmlFor: 'lKod', textContent: 'Kód z e-mailu' }),
+      el('label', { htmlFor: 'lKod', textContent: t('kodEmail') }),
       el('input', { id: 'lKod', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, pattern: '[0-9]*' }),
-      ...poleHesla('lNove', 'Nové heslo', 'new-password'), ...poleHesla('lNove2', 'Nové heslo znovu', 'new-password'),
-      tlacitko('Uložit nové heslo'), odkaz('Zpět na přihlášení', () => loginRezim('prihlaseni')));
+      ...poleHesla('lNove', t('noveHeslo'), 'new-password'), ...poleHesla('lNove2', t('noveHesloZnovu'), 'new-password'),
+      tlacitko(t('ulozitHeslo')), odkaz(t('zpetPrihl'), () => loginRezim('prihlaseni')));
     f.onsubmit = e => {
       e.preventDefault();
       zamkni(async () => {
-        const kod = $('lKod').value.trim(); if (!/^\d{6}$/.test(kod)) throw new Error('Zadej 6místný kód z e-mailu.');
+        const kod = $('lKod').value.trim(); if (!/^\d{6}$/.test(kod)) throw new Error(t('zadejKod'));
         const a = $('lNove').value, c = kontrolaNovych(a, $('lNove2').value); if (c) throw new Error(c);
         await prihlasen(await verejne('obnovit', { email: email(), kod, noveHeslo: a }));
-        toast('Heslo změněno');
+        toast(t('hesloZmeneno'));
       });
     };
   } else {
-    $('lPopis').textContent = 'Hlídá termíny a údržbu za tebe.';
-    f.append(...poleEmailu(ulozeno('email', '')), ...poleHesla('lHeslo', 'Heslo', 'current-password'), tlacitko('Přihlásit'),
-      odkaz('Zapomněl jsem heslo', () => loginRezim('kod')));
+    $('lPopis').textContent = t('loginPopis');
+    f.append(...poleEmailu(ulozeno('email', '')), ...poleHesla('lHeslo', t('heslo'), 'current-password'), tlacitko(t('prihlasit')),
+      odkaz(t('zapomnel'), () => loginRezim('kod')));
     if (REGISTRACE) pridejOdkazRegistrace();
     f.onsubmit = e => {
       e.preventDefault();
@@ -705,7 +704,7 @@ function loginRezim(rezim) {
 }
 function pridejOdkazRegistrace() {
   if ($('lReg')) return;
-  $('lForm').append(el('button', { id: 'lReg', className: 'btn btn-tichy', type: 'button', textContent: 'Založit nový účet', style: 'margin-top:10px', onclick: () => loginRezim('registrace') }));
+  $('lForm').append(el('button', { id: 'lReg', className: 'btn btn-tichy', type: 'button', textContent: t('novyUcet'), style: 'margin-top:10px', onclick: () => loginRezim('registrace') }));
 }
 async function startLogin() {
   loginRezim(POZVANKA_URL ? 'registrace' : 'prihlaseni');
@@ -717,20 +716,47 @@ async function startLogin() {
 
 function otevriZmenuHesla() {
   const ch = el('div', { className: 'chyba', role: 'alert' });
-  const b = el('button', { className: 'btn btn-hlavni', type: 'submit', textContent: 'Změnit heslo', style: 'margin-top:16px' });
+  const b = el('button', { className: 'btn btn-hlavni', type: 'submit', textContent: t('zmenitHeslo'), style: 'margin-top:16px' });
   const f = el('form', { noValidate: true },
-    ...poleHesla('zStare', 'Současné heslo', 'current-password'),
-    ...poleHesla('zNove', 'Nové heslo', 'new-password'), ...poleHesla('zNove2', 'Nové heslo znovu', 'new-password'),
-    el('p', { className: 'napoveda', textContent: 'Aspoň ' + MIN_HESLO + ' znaků. Na ostatních telefonech se pak přihlásíš znovu.' }), b, ch);
+    ...poleHesla('zStare', t('soucasne'), 'current-password'),
+    ...poleHesla('zNove', t('noveHeslo'), 'new-password'), ...poleHesla('zNove2', t('noveHesloZnovu'), 'new-password'),
+    el('p', { className: 'napoveda', textContent: t('asponJinde', MIN_HESLO) }), b, ch);
   f.onsubmit = async e => {
     e.preventDefault();
     const a = $('zNove').value, c = kontrolaNovych(a, $('zNove2').value); if (c) { ch.textContent = c; return; }
     b.disabled = true;
-    try { await api('zmenHeslo', { heslo: $('zStare').value, noveHeslo: a }); zavriPanel(); toast('Heslo změněno'); }
+    try { await api('zmenHeslo', { heslo: $('zStare').value, noveHeslo: a }); zavriPanel(); toast(t('hesloZmeneno')); }
     catch (x) { ch.textContent = x.message; b.disabled = false; }
   };
-  panel('Změnit heslo', f);
+  panel(t('zmenitHeslo'), f);
 }
+/* ---------- jazyk ---------- */
+function volbaJazyka(poZmene) {
+  return el('div', { className: 'jazyky', role: 'group', 'aria-label': 'Jazyk / Language / Мова' },
+    JAZYKY.map(([j, n]) => el('button', { type: 'button', textContent: n, lang: j, 'aria-pressed': String(j === JAZYK),
+      onclick: () => { if (j !== JAZYK) { nastavJazyk(j); if (poZmene) poZmene(j); } } })));
+}
+function nastavJazyk(j) {
+  JAZYK = j; uloz('jazyk', j); prelozStatiku();
+  if (!$('app').classList.contains('skryte')) vykresli();
+}
+function prelozStatiku() {       // texty z index.html
+  document.documentElement.lang = JAZYK;
+  document.title = t('titulek');
+  $('lNadpis').textContent = t('appka');
+  document.querySelector('.lista').setAttribute('aria-label', t('navigace'));
+  document.querySelector('.lista [data-pohled=prehled]').setAttribute('aria-label', t('prehled'));
+  document.querySelector('.lista [data-pohled=vse]').setAttribute('aria-label', t('vse'));
+  $('bPlus').setAttribute('aria-label', t('pridat'));
+  $('lJazyk').replaceChildren(volbaJazyka(() => {     // přihlašovací obrazovka: přeložit a nechat vyplněné hodnoty
+    const h = {}; $('lForm').querySelectorAll('input[id]').forEach(i => { h[i.id] = i.value; });
+    loginRezim(LOGIN_REZIM);
+    Object.entries(h).forEach(([id, v]) => { if ($(id)) $(id).value = v; });
+    if (REGISTRACE && $('lHeslo')) pridejOdkazRegistrace();
+  }));
+}
+prelozStatiku();
+
 document.querySelectorAll('.lista [data-pohled]').forEach(b => b.onclick = () => prepni(b.dataset.pohled));
 $('bPlus').onclick = () => otevriPridat(POHLED.startsWith('kat:') ? POHLED.slice(4) : null);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && TOKEN) nacti().catch(() => {}); });

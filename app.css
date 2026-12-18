@@ -172,3 +172,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   .ikona.digital { background: #1f2c3a; color: #a5b8cb; }
   .ikona.jine { background: #222f3d; color: #a3b3c4; }
 }
+
+/* volba jazyka */
+.jazyky { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+.karta .jazyky { justify-content: flex-start; margin-top: 12px; }
+.jazyky button { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--akcent-svetly); color: var(--akcent); font-weight: 600; font-size: 15px; cursor: pointer; }
+.jazyky button[aria-pressed="true"] { background: var(--akcent); color: var(--na-akcentu); }
