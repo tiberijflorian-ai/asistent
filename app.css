@@ -178,3 +178,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .karta .jazyky { justify-content: flex-start; margin-top: 12px; }
 .jazyky button { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--akcent-svetly); color: var(--akcent); font-weight: 600; font-size: 15px; cursor: pointer; }
 .jazyky button[aria-pressed="true"] { background: var(--akcent); color: var(--na-akcentu); }
+
+/* zavření panelu (v appce na ploše iPhonu není tlačítko zpět) */
+.panel-zavrit { position: sticky; top: 0; float: right; z-index: 2; width: 36px; height: 36px; margin: 2px -4px 0 0; border: 0; border-radius: 50%; background: var(--akcent-svetly); color: var(--akcent); display: grid; place-items: center; cursor: pointer; }
