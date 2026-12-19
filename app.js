@@ -57,8 +57,8 @@ const SABLONY = {
     { nazev: 'Havarijní pojištění', typ: 'termin', opakovani: '12m', predem: 30 },
     { nazev: 'Výměna oleje', typ: 'interval', opakovani: '12m', predem: 14 },
     { nazev: 'Lékárnička v autě', typ: 'termin', opakovani: '', predem: 30, pozn: 'Hlídá datum spotřeby obsahu.' },
-    { nazev: 'Přezutí na zimní pneu', typ: 'pocasi', pravidlo: 'pneu_zimni', pozn: 'Ozve se, až budou 3 dny průměrně pod 7 °C.' },
-    { nazev: 'Přezutí na letní pneu', typ: 'pocasi', pravidlo: 'pneu_letni', pozn: 'Ozve se na jaře, až bude týden nad 7 °C bez mrazů.' },
+    { nazev: 'Přezutí na zimní pneu', typ: 'pocasi', pravidlo: 'pneu_zimni', pozn: 'Zimní pneu jsou ze zákona povinné od 1. 11. do 31. 3. Ozve se 25. 10. a pak každý den, dokud nepotvrdíš.' },
+    { nazev: 'Přezutí na letní pneu', typ: 'pocasi', pravidlo: 'pneu_letni', pozn: 'Ozve se 1. 4., kdy končí povinnost zimních pneu, a pak každý den, dokud nepotvrdíš.' },
     { nazev: 'Krupobití – auto pod střechu', typ: 'pocasi', pravidlo: 'kroupy', pozn: 'Ozve se, když předpověď hlásí bouřky s kroupami.' }
   ],
   dum: [
@@ -152,9 +152,12 @@ function posun(s, op) {
   return d.toISOString().slice(0, 10);
 }
 
+const podleData = p => /^pneu_/.test(p.pravidlo || '');   // přezutí pneu jede podle kalendáře, ne počasí
+const hlida = p => t(podleData(p) ? 'hlidaDatum' : 'hlidaPocasi');
+
 function stavPolozky(p) {
   const dnes = dnesISO();
-  if (p.typ === 'pocasi' && !p.datum) return { druh: 'hlida', text: t('hlidaPocasi'), stitek: null };
+  if (p.typ === 'pocasi' && !p.datum) return { druh: 'hlida', text: hlida(p), stitek: null };
   if (p.typ === 'pocasi') return { druh: 'pocasi', text: p.poznamka || t('podlePocasiCas'), stitek: t('ted') };
   const z = rozdil(dnes, p.datum);
   let text;
@@ -352,7 +355,7 @@ function otevriSablony(k) {
     karta.append(el('button', { className: 'radek', type: 'button', onclick: () => otevriFormular(Object.assign({ kategorie: k, zpet: k }, s)) },
       el('span', { className: 'ikona ' + k, html: IK[k] }),
       el('span', { className: 'radek-text' }, el('b', { textContent: s.nazev.replace(/ – $/, '') }),
-        el('small', { textContent: s.typ === 'pocasi' ? t('podlePocasi') : (OPAKOVANI().find(o => o[0] === s.opakovani) || OPAKOVANI()[0])[1] })),
+        el('small', { textContent: s.typ === 'pocasi' ? t(podleData(s) ? 'podleData' : 'podlePocasi') : (OPAKOVANI().find(o => o[0] === s.opakovani) || OPAKOVANI()[0])[1] })),
       uz ? el('span', { className: 'stitek', textContent: t('hlidam') }) : null,
       el('span', { className: 'sipka', html: IK.sipka })));
   });
@@ -427,7 +430,7 @@ function otevriFormular(v) {
   const pole = [el('label', { htmlFor: 'fNazev', textContent: t('lCo') }), fNazev];
   if (!sablona) pole.push(el('label', { htmlFor: 'fKat', textContent: t('lOblast') }), fKat);
   if (pocasi) {
-    pole.push(el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: (v.poznamka || v.pozn || '') + ' ' + t('pocasiPopis') }));
+    pole.push(el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: (v.poznamka || v.pozn || '') + (podleData(v) ? '' : ' ' + t('pocasiPopis')) }));
   } else {
     if (!sablona) pole.push(el('label', { htmlFor: 'fTyp', textContent: t('lDruh') }), fTyp);
     pole.push(lblDatum, fDatum, napDatum);
@@ -444,7 +447,7 @@ function otevriDetail(p) {
   const s = stavPolozky(p);
   const info = el('div', { className: 'karta' },
     el('div', { className: 'karta-nadpis', textContent: KAT[p.kategorie].nazev.toUpperCase() }),
-    el('p', { style: 'margin:10px 0 0;font-size:19px;font-weight:600', textContent: p.typ === 'pocasi' ? (p.datum ? t('jeCas') : t('hlidaPocasi')) : t(p.typ === 'termin' ? 'platiDoD' : 'dalsiTerminD', hezke(p.datum)) }),
+    el('p', { style: 'margin:10px 0 0;font-size:19px;font-weight:600', textContent: p.typ === 'pocasi' ? (p.datum ? t('jeCas') : hlida(p)) : t(p.typ === 'termin' ? 'platiDoD' : 'dalsiTerminD', hezke(p.datum)) }),
     p.typ !== 'pocasi' ? el('p', { className: 'napoveda', style: 'font-size:16px', textContent: s.text.charAt(0).toUpperCase() + s.text.slice(1) + (p.opakovani ? ', ' + (OPAKOVANI().find(o => o[0] === p.opakovani) || ['', ''])[1].toLowerCase() : '') }) : null,
     p.poznamka ? el('p', { style: 'margin:12px 0 0;color:var(--text2)', textContent: p.poznamka }) : null,
     p.naposledyHotovo ? el('p', { className: 'napoveda', textContent: t('naposledyHotovo', hezke(p.naposledyHotovo)) }) : null);
