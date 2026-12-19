@@ -57,8 +57,8 @@ const SABLONY = {
     { nazev: 'Havarijní pojištění', typ: 'termin', opakovani: '12m', predem: 30 },
     { nazev: 'Výměna oleje', typ: 'interval', opakovani: '12m', predem: 14 },
     { nazev: 'Lékárnička v autě', typ: 'termin', opakovani: '', predem: 30, pozn: 'Hlídá datum spotřeby obsahu.' },
-    { nazev: 'Přezutí na zimní pneu', typ: 'pocasi', pravidlo: 'pneu_zimni', pozn: 'Zimní pneu jsou ze zákona povinné od 1. 11. do 31. 3. Ozve se 25. 10. a pak každý den, dokud nepotvrdíš.' },
-    { nazev: 'Přezutí na letní pneu', typ: 'pocasi', pravidlo: 'pneu_letni', pozn: 'Ozve se 1. 4., kdy končí povinnost zimních pneu, a pak každý den, dokud nepotvrdíš.' },
+    { nazev: 'Přezutí na zimní pneu', typ: 'pocasi', pravidlo: 'pneu_zimni', pozn: 'Zimní pneu jsou ze zákona povinné od 1. 11. do 31. 3.' },
+    { nazev: 'Přezutí na letní pneu', typ: 'pocasi', pravidlo: 'pneu_letni', pozn: 'Od 1. 4. už zimní pneu nejsou povinné.' },
     { nazev: 'Krupobití – auto pod střechu', typ: 'pocasi', pravidlo: 'kroupy', pozn: 'Ozve se, když předpověď hlásí bouřky s kroupami.' }
   ],
   dum: [
@@ -384,7 +384,7 @@ function otevriFormular(v) {
   const fKat = moznosti(el('select', { id: 'fKat' }), Object.entries(KAT).map(([k, x]) => [k, x.nazev]), v.kategorie);
   const fDatum = el('input', { id: 'fDatum', type: 'date' });
   const fOpak = moznosti(el('select', { id: 'fOpak' }), OPAKOVANI(), v.opakovani || '');
-  const fPredem = moznosti(el('select', { id: 'fPredem' }), PREDEM.map(d => [d, d === 0 ? t('predem0') : t('predemN', d)]), v.predem ?? 7);
+  const fPredem = moznosti(el('select', { id: 'fPredem' }), PREDEM.filter(d => !podleData(v) || d <= 30).map(d => [d, d === 0 ? t('predem0') : t('predemN', d)]), v.predem ?? 7);
   const fTyp = moznosti(el('select', { id: 'fTyp' }), [['termin', t('typTermin')], ['interval', t('typInterval')]], typ === 'pocasi' ? 'termin' : typ);
   const fPozn = el('input', { id: 'fPozn', value: v.poznamka ?? v.pozn ?? '', maxLength: 300, placeholder: t('nepovinne') });
   const chyba = el('div', { className: 'chyba', role: 'alert' });
@@ -420,7 +420,7 @@ function otevriFormular(v) {
     ulozit.disabled = true;
     try {
       await api('ulozit', { polozka: { id: v.id, kategorie: sablona ? v.kategorie : fKat.value, nazev, typ: pocasi ? 'pocasi' : fTyp.value, datum,
-        opakovani: pocasi ? '' : fOpak.value, predem: pocasi ? 0 : fPredem.value, pravidlo: v.pravidlo, poznamka: fPozn.value } });
+        opakovani: pocasi ? '' : fOpak.value, predem: pocasi && !podleData(v) ? 0 : fPredem.value, pravidlo: v.pravidlo, poznamka: fPozn.value } });
       zavriPanel(); toast(upravuji ? t('ulozeno') : t('hlidamX', nazev)); await nacti();
       if (!STAV.pushPocet) setTimeout(otevriNastaveni, 600);
       else if (!upravuji && v.zpet && SABLONY[v.zpet]) otevriSablony(v.zpet);   // zůstat v seznamu oblasti
@@ -430,7 +430,9 @@ function otevriFormular(v) {
   const pole = [el('label', { htmlFor: 'fNazev', textContent: t('lCo') }), fNazev];
   if (!sablona) pole.push(el('label', { htmlFor: 'fKat', textContent: t('lOblast') }), fKat);
   if (pocasi) {
-    pole.push(el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: (v.poznamka || v.pozn || '') + (podleData(v) ? '' : ' ' + t('pocasiPopis')) }));
+    pole.push(el('p', { className: 'napoveda', style: 'margin-top:14px', textContent: (v.pozn || v.poznamka || '') + (podleData(v) ? '' : ' ' + t('pocasiPopis')) }));
+    if (podleData(v)) pole.push(el('label', { htmlFor: 'fPredem', textContent: t('lPredem') }), fPredem,
+      el('p', { className: 'napoveda', textContent: t('kazdyDen') }));
   } else {
     if (!sablona) pole.push(el('label', { htmlFor: 'fTyp', textContent: t('lDruh') }), fTyp);
     pole.push(lblDatum, fDatum, napDatum);
