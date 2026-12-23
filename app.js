@@ -184,8 +184,13 @@ async function api(akce, data) {
 let STAV = { polozky: [], poloha: null, pushPocet: 0, ucet: {} };
 let POHLED = 'prehled';
 
+// odpověď bez položek (ne data) se nesmí vykreslit ani uložit do telefonu, jinak zůstane Přehled prázdný
+const platnyStav = s => !!s && Array.isArray(s.polozky);
 async function nacti() {
-  STAV = await api('stav');
+  let s = await api('stav');
+  if (!platnyStav(s)) { await new Promise(r => setTimeout(r, 1500)); s = await api('stav'); }
+  if (!platnyStav(s)) throw new Error(t('chybaServeru'));
+  STAV = s;
   uloz('stav-cache', STAV);
   vykresli();
 }
@@ -772,7 +777,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && TO
 let POZVANKA_URL = new URLSearchParams(location.search).get('pozvanka');
 if (POZVANKA_URL) history.replaceState(null, '', location.pathname);
 if (TOKEN) {
-  const c = ulozeno('stav-cache', null);
+  let c = ulozeno('stav-cache', null);
+  if (!platnyStav(c)) c = null;          // vadná uložená data zahodit a načíst znovu ze serveru
   if (c) { STAV = c; ukazAppku(); vykresli(); }
   loginRezim('prihlaseni');
   nacti().then(ukazAppku).catch(e => { if (TOKEN && !c) $('lChyba').textContent = e.message; });
