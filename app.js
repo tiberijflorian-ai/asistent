@@ -219,9 +219,19 @@ function vykresli() {
   const m = $('obsah'); m.replaceChildren();
   document.querySelectorAll('.lista [data-pohled]').forEach(b => b.toggleAttribute('aria-current', b.dataset.pohled === POHLED.split(':')[0]));
   document.querySelectorAll('.lista [aria-current]').forEach(b => b.setAttribute('aria-current', 'page'));
-  if (POHLED === 'prehled') return vykresliPrehled(m);
-  if (POHLED === 'vse') return vykresliSeznam(m, null);
-  if (POHLED.startsWith('kat:')) return vykresliSeznam(m, POHLED.slice(4));
+  try {
+    if (POHLED === 'prehled') vykresliPrehled(m);
+    else if (POHLED === 'vse') vykresliSeznam(m, null);
+    else if (POHLED.startsWith('kat:')) vykresliSeznam(m, POHLED.slice(4));
+  } catch (e) { console.error(e); m.append(kartaChyby(e)); }
+}
+// místo prázdné obrazovky ukázat, co se stalo
+function kartaChyby(e) {
+  const kde = (String((e && e.stack) || '').match(/app\.js[^:]*:\d+:\d+/) || [''])[0];
+  return el('div', { className: 'karta', role: 'alert' },
+    el('h2', { textContent: t('nezobrazeno') }),
+    el('p', { className: 'napoveda', textContent: String((e && e.message) || e) + ' ' + kde }),
+    el('button', { className: 'btn btn-hlavni', type: 'button', textContent: t('nacistZnovu'), onclick: () => location.reload() }));
 }
 
 function vykresliPrehled(m) {
