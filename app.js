@@ -244,7 +244,9 @@ function vykresliPrehled(m) {
   });
 
   // nastavení, které chybí
-  if (!vse.length) {
+  const svozTed = kartaSvozTed(), svoz = kartaSvoz();
+  if (svozTed) m.append(svozTed);
+  if (!vse.length && !svoz) {
     m.append(el('div', { className: 'karta hero klid' },
       el('h2', { textContent: t('zacni') }),
       el('p', { textContent: t('zacniP') }),
@@ -256,7 +258,7 @@ function vykresliPrehled(m) {
       el('div', { className: 'kde', textContent: KAT[p.kategorie].nazev }),
       el('p', { textContent: p.typ === 'pocasi' ? p.poznamka : (p.poznamka || t(p.typ === 'termin' ? 'platnostKonci' : 'naplanovano', hezke(p.datum))) }),
       el('button', { className: 'btn btn-hlavni', type: 'button', textContent: t('hotovo'), onclick: () => otevriHotovo(p) })));
-  } else {
+  } else if (!svozTed) {
     const dalsi = vse.find(p => p.datum);
     m.append(el('div', { className: 'karta hero klid' },
       el('h2', { textContent: t('vKlidu') }),
@@ -267,6 +269,7 @@ function vykresliPrehled(m) {
     m.append(el('div', { className: 'karta' }, el('div', { className: 'karta-nadpis', textContent: t('naRade') }), rada.slice(1).map(radekPolozky)));
   }
 
+  if (svoz) m.append(svoz);
   if (!STAV.pushPocet || !STAV.poloha) m.append(bannerNastaveni());
 
   // kategorie
@@ -358,6 +361,11 @@ function otevriPridat(kat) {
       pocet ? el('span', { className: 'stitek', textContent: pocet + '' }) : null,
       el('span', { className: 'sipka', html: IK.sipka })));
   });
+  if (umiSvoz()) karta.prepend(el('button', { className: 'radek', type: 'button', onclick: otevriSvoz },
+    el('span', { className: 'ikona dum', html: POPELNICE }),
+    el('span', { className: 'radek-text' }, el('b', { textContent: t('svozTitul') }), el('small', { textContent: t('svozPopis') })),
+    dnySvozu().length ? el('span', { className: 'stitek', textContent: t('hlidam') }) : null,
+    el('span', { className: 'sipka', html: IK.sipka })));
   panel(t('coHlidat'), karta,
     el('button', { className: 'btn btn-tichy', type: 'button', textContent: t('vlastni'), onclick: () => otevriFormular({ kategorie: 'jine', typ: 'termin', opakovani: '', predem: 7, nazev: '' }) }));
 }
@@ -621,6 +629,12 @@ async function prihlasen(r) {           // odpověď serveru po přihlášení /
   TOKEN = r.token; uloz('token', r.token); uloz('email', r.email); POZVANKA_URL = '';
   await nacti();
   ukazAppku();
+  otevriSvozZOdkazu();
+}
+function otevriSvozZOdkazu() {         // odkaz ?svoz=… s termíny ze soupisu
+  if (!SVOZ_URL || !umiSvoz()) return;
+  const kod = SVOZ_URL; SVOZ_URL = '';
+  otevriSoupis(kod);
 }
 
 /* přihlašovací obrazovka: přihlášení / registrace / zapomenuté heslo */
@@ -785,11 +799,12 @@ $('bPlus').onclick = () => otevriPridat(POHLED.startsWith('kat:') ? POHLED.slice
 document.addEventListener('visibilitychange', () => { if (!document.hidden && TOKEN) nacti().catch(() => {}); });
 
 let POZVANKA_URL = new URLSearchParams(location.search).get('pozvanka');
-if (POZVANKA_URL) history.replaceState(null, '', location.pathname);
+let SVOZ_URL = new URLSearchParams(location.search).get('svoz');
+if (POZVANKA_URL || SVOZ_URL) history.replaceState(null, '', location.pathname);
 if (TOKEN) {
   let c = ulozeno('stav-cache', null);
   if (!platnyStav(c)) c = null;          // vadná uložená data zahodit a načíst znovu ze serveru
   if (c) { STAV = c; ukazAppku(); vykresli(); }
   loginRezim('prihlaseni');
-  nacti().then(ukazAppku).catch(e => { if (TOKEN && !c) $('lChyba').textContent = e.message; });
+  nacti().then(() => { ukazAppku(); otevriSvozZOdkazu(); }).catch(e => { if (TOKEN && !c) $('lChyba').textContent = e.message; });
 } else startLogin();

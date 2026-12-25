@@ -14,6 +14,16 @@ function t(k, ...a) {
 const TX = {
   /* ---------------- čeština ---------------- */
   cs: {
+    odpad_sko: 'směsný (SKO)', odpad_plasty: 'plasty', odpad_papir: 'papír', odpad_bio: 'bio',
+    svozTitul: 'Svoz odpadu', svozNadpis: 'SVOZ ODPADU', svozPopis: 'směsný, plasty, papír, bio podle soupisu',
+    svozDnes: x => 'Dnes svoz: ' + x, svozZitra: x => 'Zítra svoz: ' + x, svozVenku: 'Popelnice jsou venku', svozVypnuto: 'Upozornění vypnuto',
+    svozPripominam: h => 'Připomínám od ' + h + ':00 večer předem každých 15 minut, dokud to nevypneš. Nejdéle do poledne v den svozu.',
+    svozJak: 'Večer před svozem každých 15 minut, dokud to nevypneš tlačítkem Popelnice jsou venku. Nejdéle do poledne v den svozu.',
+    svozOd: 'Večer předem upozorňovat od', svozUpravit: 'Termíny a nastavení', svozZadny: 'Žádné termíny',
+    svozPocet: (d, n) => d + ', celkem ' + n, svozKonci: d => 'Termíny končí ' + d + '. Nahraj nový soupis.', svozDosel: 'Termíny došly. Nahraj nový soupis.',
+    svozZeSoupisu: 'Načíst ze soupisu', svozSoupisJak: 'Pošli fotku nebo PDF soupisu Claudovi do projektu. Vrátí ti kód s termíny, ten vlož sem a zkontroluj.',
+    svozKod: 'Kód nebo odkaz s termíny', svozSpatnyKod: 'Kód není v pořádku. Zkopíruj ho celý.', svozNastavit: 'Nastavit termíny', svozNastaveno: 'Termíny svozu nastavené',
+    svozDen: 'Den svozu', svozJednou: 'Jen tenhle den', svoz14: 'Každé 2 týdny', svoz28: 'Každé 4 týdny', svozDoKonce: 'Opakování se doplní do konce roku.', svozSmazVse: 'Smazat všechny termíny',
     titulek: 'Osobní asistent domácnosti', appka: 'Osobní asistent', navigace: 'Navigace', prehled: 'Přehled', pridat: 'Přidat', vse: 'Všechno',
     kat_auto: 'Auto', kat_auto_p: 'STK, známka, pojištění, pneu',
     kat_dum: 'Dům a zahrada', kat_dum_p: 'tepelné čerpadlo, spotřebiče, počasí',
@@ -97,6 +107,16 @@ const TX = {
 
   /* ---------------- English ---------------- */
   en: {
+    odpad_sko: 'mixed waste', odpad_plasty: 'plastics', odpad_papir: 'paper', odpad_bio: 'bio waste',
+    svozTitul: 'Waste collection', svozNadpis: 'WASTE COLLECTION', svozPopis: 'mixed, plastics, paper, bio by schedule',
+    svozDnes: x => 'Collection today: ' + x, svozZitra: x => 'Collection tomorrow: ' + x, svozVenku: 'The bins are out', svozVypnuto: 'Alerts turned off',
+    svozPripominam: h => 'I remind you from ' + h + ':00 the evening before, every 15 minutes until you turn it off. At the latest until noon on collection day.',
+    svozJak: 'The evening before, every 15 minutes, until you tap The bins are out. At the latest until noon on collection day.',
+    svozOd: 'The evening before, alert from', svozUpravit: 'Dates and settings', svozZadny: 'No dates',
+    svozPocet: (d, n) => d + ', ' + n + ' in total', svozKonci: d => 'Dates end on ' + d + '. Upload a new schedule.', svozDosel: 'No dates left. Upload a new schedule.',
+    svozZeSoupisu: 'Load from schedule', svozSoupisJak: 'Send a photo or PDF of the schedule to Claude in the project. You\'ll get a code with the dates; paste it here and check it.',
+    svozKod: 'Code or link with dates', svozSpatnyKod: 'The code is not valid. Copy all of it.', svozNastavit: 'Set dates', svozNastaveno: 'Collection dates set',
+    svozDen: 'Collection day', svozJednou: 'Just this day', svoz14: 'Every 2 weeks', svoz28: 'Every 4 weeks', svozDoKonce: 'Repeats are filled in until the end of the year.', svozSmazVse: 'Delete all dates',
     titulek: 'Home Assistant', appka: 'Personal Assistant', navigace: 'Navigation', prehled: 'Overview', pridat: 'Add', vse: 'Everything',
     kat_auto: 'Car', kat_auto_p: 'inspection, vignette, insurance, tyres',
     kat_dum: 'House and garden', kat_dum_p: 'heat pump, appliances, weather',
@@ -180,6 +200,16 @@ const TX = {
 
   /* ---------------- українська ---------------- */
   uk: {
+    odpad_sko: 'змішані відходи', odpad_plasty: 'пластик', odpad_papir: 'папір', odpad_bio: 'біовідходи',
+    svozTitul: 'Вивіз сміття', svozNadpis: 'ВИВІЗ СМІТТЯ', svozPopis: 'змішані, пластик, папір, біо за графіком',
+    svozDnes: x => 'Сьогодні вивіз: ' + x, svozZitra: x => 'Завтра вивіз: ' + x, svozVenku: 'Баки вже надворі', svozVypnuto: 'Сповіщення вимкнено',
+    svozPripominam: h => 'Нагадую з ' + h + ':00 напередодні кожні 15 хвилин, доки не вимкнеш. Найдовше до полудня в день вивозу.',
+    svozJak: 'Увечері напередодні кожні 15 хвилин, доки не натиснеш «Баки вже надворі». Найдовше до полудня в день вивозу.',
+    svozOd: 'Напередодні сповіщати з', svozUpravit: 'Дати й налаштування', svozZadny: 'Немає дат',
+    svozPocet: (d, n) => d + ', усього ' + n, svozKonci: d => 'Дати закінчуються ' + d + '. Завантаж новий графік.', svozDosel: 'Дати закінчилися. Завантаж новий графік.',
+    svozZeSoupisu: 'Завантажити з графіка', svozSoupisJak: 'Надішли фото або PDF графіка Claude у проєкт. Отримаєш код із датами, встав його сюди й перевір.',
+    svozKod: 'Код або посилання з датами', svozSpatnyKod: 'Код неправильний. Скопіюй його повністю.', svozNastavit: 'Встановити дати', svozNastaveno: 'Дати вивозу встановлено',
+    svozDen: 'День вивозу', svozJednou: 'Лише цей день', svoz14: 'Кожні 2 тижні', svoz28: 'Кожні 4 тижні', svozDoKonce: 'Повторення заповняться до кінця року.', svozSmazVse: 'Видалити всі дати',
     titulek: 'Особистий помічник', appka: 'Особистий помічник', navigace: 'Навігація', prehled: 'Огляд', pridat: 'Додати', vse: 'Усе',
     kat_auto: 'Авто', kat_auto_p: 'техогляд, віньєтка, страхування, шини',
     kat_dum: 'Дім і сад', kat_dum_p: 'тепловий насос, техніка, погода',

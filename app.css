@@ -181,3 +181,13 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 
 /* zavření panelu (v appce na ploše iPhonu není tlačítko zpět) */
 .panel-zavrit { position: sticky; top: 0; float: right; z-index: 2; width: 36px; height: 36px; margin: 2px -4px 0 0; border: 0; border-radius: 50%; background: var(--akcent-svetly); color: var(--akcent); display: grid; place-items: center; cursor: pointer; }
+
+/* svoz odpadu */
+.tecky { flex: 0 0 44px; display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+.tecky i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--cara); }
+.odpad-sko { background: #4a4f55; }
+.odpad-plasty { background: #f2c230; }
+.odpad-papir { background: #2f74c0; }
+.odpad-bio { background: #8a5a2b; }
+.kulate.male { width: 36px; height: 36px; background: var(--akcent-svetly); color: var(--akcent); box-shadow: none; }
+textarea { resize: vertical; word-break: break-all; }
