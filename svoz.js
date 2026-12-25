@@ -1,7 +1,6 @@
 /* ===== Svoz odpadu: termíny ze soupisu, upozornění večer předem každých 15 minut do vypnutí ===== */
 const ODPADY = ['sko', 'plasty', 'papir', 'bio'];
 const SVOZ_HODINY = [15, 16, 17, 18, 19, 20, 21, 22];
-const SVOZ_KONEC = 12;                      // v den svozu do poledne (stejně jako server)
 const POPELNICE = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/>' + '</svg>';
 const umiSvoz = () => !!(STAV.svoz && STAV.svoz.terminy);         // starší server svoz nezná
 const odpadyDne = d => ODPADY.filter(o => (STAV.svoz.terminy[o] || []).includes(d));
@@ -12,9 +11,9 @@ function dnySvozu() {                       // budoucí dny svozu popořadě
   const dnes = dnesISO();
   return [...new Set(ODPADY.flatMap(o => STAV.svoz.terminy[o] || []))].filter(d => d >= dnes).sort();
 }
-function svozNaRade() {                     // zítřejší svoz (celý den předem), dnešní do poledne
-  const dnes = dnesISO(), zitra = posun(dnes, '1d');
-  return dnySvozu().find(d => d > STAV.svoz.potvrzeno && ((d === dnes && new Date().getHours() < SVOZ_KONEC) || d === zitra)) || '';
+function svozNaRade() {                     // zítřejší svoz, vypnout jde celý den předem
+  const zitra = posun(dnesISO(), '1d');
+  return dnySvozu().includes(zitra) && zitra > STAV.svoz.potvrzeno ? zitra : '';
 }
 
 function kartaSvozTed() {
@@ -26,7 +25,7 @@ function kartaSvozTed() {
     catch (e) { toast(e.message); b.disabled = false; }
   };
   return el('div', { className: 'karta hero', id: 'svozTed' },
-    el('h2', { textContent: t(d === dnesISO() ? 'svozDnes' : 'svozZitra', nazvyOdpadu(odpadyDne(d))) }),
+    el('h2', { textContent: t('svozZitra', nazvyOdpadu(odpadyDne(d))) }),
     el('p', { textContent: t('svozPripominam', STAV.svoz.hodina) }), b);
 }
 
