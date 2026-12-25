@@ -145,7 +145,7 @@ const rozdil = (a, b) => Math.round((naD(b) - naD(a)) / 864e5);
 const hezke = s => { const d = naD(s); return JAZYK === 'cs' ? d.getUTCDate() + '. ' + (d.getUTCMonth() + 1) + '. ' + d.getUTCFullYear()
   : d.toLocaleDateString(LOKALE[JAZYK], { day: 'numeric', month: JAZYK === 'en' ? 'short' : 'numeric', year: 'numeric', timeZone: 'UTC' }); };
 function posun(s, op) {
-  const m = /^(\d+)([dm])$/.exec(op || ''); if (!m || !s) return s;
+  const m = /^(-?\d+)([dm])$/.exec(op || ''); if (!m || !s) return s;
   const d = naD(s);
   if (m[2] === 'd') d.setUTCDate(d.getUTCDate() + Number(m[1]));
   else { const den = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + Number(m[1])); d.setUTCDate(Math.min(den, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); }

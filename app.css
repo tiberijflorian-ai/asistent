@@ -191,3 +191,5 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .odpad-bio { background: #8a5a2b; }
 .kulate.male { width: 36px; height: 36px; background: var(--akcent-svetly); color: var(--akcent); box-shadow: none; }
 textarea { resize: vertical; word-break: break-all; }
+.volba { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; font-size: 16px; color: var(--text); cursor: pointer; }
+.volba input { width: 24px; height: 24px; flex: 0 0 24px; accent-color: var(--akcent); }

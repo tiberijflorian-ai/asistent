@@ -102,7 +102,8 @@ function otevriOdpad(o) {
   p.insertBefore(el('button', { className: 'zpet', type: 'button', onclick: otevriSvoz }, el('span', { html: IK.zpet }), t('svozTitul')), p.children[1]);
 }
 
-/* Kód ze soupisu: 2027~sko-0105-0119~plasty-0112~2028~sko-0104 (rok platí pro druhy za ním). Vrací null, když není v pořádku. */
+/* Kód ze soupisu: 2027~sko-0105-0119~plasty-0112~2028~sko-0104 (rok platí pro druhy za ním).
+   Navíc „letni“ = letní svoz směsného (jen kdo ho má zaplacený) a „platba“ = poslední den placení poplatku. Vrací null, když není v pořádku. */
 function ctiKodSvozu(text) {
   const m = /(?:^|[?&\s])svoz=([^\s&#]+)/.exec(text);
   const casti = (m ? m[1] : text.trim()).split('~'), ven = {};
@@ -110,35 +111,55 @@ function ctiKodSvozu(text) {
   for (const c of casti) {
     if (/^20\d\d$/.test(c)) { rok = c; continue; }
     const [o, ...dny] = c.split('-');
-    if (!rok || !ODPADY.includes(o) || !dny.length) return null;
+    if (!rok || ![...ODPADY, 'letni', 'platba'].includes(o) || !dny.length) return null;
     for (const d of dny) {
       const s = rok + '-' + d.slice(0, 2) + '-' + d.slice(2);
       if (!/^\d{4}$/.test(d) || isNaN(naD(s)) || naD(s).toISOString().slice(0, 10) !== s) return null;
       (ven[o] = ven[o] || []).push(s);
     }
   }
-  return Object.keys(ven).length ? ven : null;
+  return ODPADY.some(o => ven[o]) ? ven : null;
+}
+
+/* poplatek za odpad: běžná připomínka v Peníze a úřady, 14 dní předem, pak každý den v 9:00 do Hotovo */
+const poplatekSab = () => SABLONY.penize.find(s => s.nazev === 'Poplatek za odpad');
+const poplatek = () => sablonaJ(poplatekSab());
+async function ulozPoplatek(datum) {
+  const nazvy = nazvySablony(poplatekSab()), je = STAV.polozky.find(p => nazvy.includes(p.nazev));
+  if (je && je.datum >= datum) return;        // už nastaveno (nebo letos zaplaceno a posunuto na další rok)
+  await api('ulozit', { polozka: Object.assign({ kategorie: 'penize', typ: 'termin', opakovani: '12m', nazev: poplatek().nazev }, je || {}, { datum, predem: 14 }) });
+  await nacti();
 }
 
 function otevriSoupis(kod) {
   const pole = el('textarea', { id: 'sKod', rows: 3, value: kod || '', autocapitalize: 'off', spellcheck: false });
   const nahled = el('div', {}), chyba = el('div', { className: 'chyba', role: 'alert' });
   const uloz_ = el('button', { className: 'btn btn-hlavni', type: 'button', textContent: t('svozNastavit') });
-  let nove = null;
+  let nove = null, letni = false;
+  const dnyDruhu = o => nove[o].concat(o === 'sko' && letni && nove.letni || []).sort();
   const prekresli = () => {
     nahled.replaceChildren(); chyba.textContent = ''; nove = pole.value.trim() ? ctiKodSvozu(pole.value) : null; uloz_.disabled = !nove;
     if (pole.value.trim() && !nove) chyba.textContent = t('svozSpatnyKod');
     if (nove) nahled.append(el('div', { className: 'karta' }, ODPADY.filter(o => nove[o]).map(o => el('div', { className: 'radek', style: 'cursor:default' }, tecky([o]),
-      el('span', { className: 'radek-text' }, el('b', { textContent: velke(t('odpad_' + o)) + ' (' + nove[o].length + ')' }),
-        el('small', { style: 'white-space:normal', textContent: nove[o].map(d => Number(d.slice(8)) + '. ' + Number(d.slice(5, 7)) + '.').join(', ') }))))));
+      el('span', { className: 'radek-text' }, el('b', { textContent: velke(t('odpad_' + o)) + ' (' + dnyDruhu(o).length + ')' }),
+        el('small', { style: 'white-space:normal', textContent: dnyDruhu(o).map(d => Number(d.slice(8)) + '. ' + Number(d.slice(5, 7)) + '.').join(', ') }))))));
+    if (nove && nove.letni && nove.sko) {
+      const ano = el('input', { id: 'sLetni', type: 'checkbox', checked: letni, onchange: () => { letni = ano.checked; prekresli(); } });
+      nahled.prepend(el('label', { className: 'karta volba', htmlFor: 'sLetni' }, ano, el('span', { textContent: t('svozLetni', nove.letni.length) })));
+    }
+    if (nove && nove.platba) nahled.append(el('div', { className: 'karta' }, el('b', { textContent: poplatek().nazev }),
+      el('p', { className: 'napoveda', textContent: t('svozPlatba', hezke(nove.platba[0]), hezke(posun(nove.platba[0], '-14d'))) })));
   };
   pole.oninput = prekresli;
   uloz_.onclick = async () => {
     uloz_.disabled = true;
     // nahradí jen roky, které jsou v kódu; ostatní termíny (třeba zbytek letošního roku) zůstanou
-    const roky = new Set(Object.values(nove).flat().map(d => d.slice(0, 4))), cil = {};
-    ODPADY.forEach(o => { cil[o] = (STAV.svoz.terminy[o] || []).filter(d => !roky.has(d.slice(0, 4))).concat(nove[o] || []); });
-    try { await ulozSvoz(cil); zavriPanel(); toast(t('svozNastaveno')); if (!STAV.pushPocet) setTimeout(otevriNastaveni, 600); }
+    const roky = new Set(ODPADY.flatMap(o => nove[o] || []).map(d => d.slice(0, 4))), cil = {};
+    ODPADY.forEach(o => { cil[o] = (STAV.svoz.terminy[o] || []).filter(d => !roky.has(d.slice(0, 4))).concat(nove[o] ? dnyDruhu(o) : []); });
+    try {
+      await ulozSvoz(cil);
+      if (nove.platba) await ulozPoplatek(nove.platba[0]);
+      zavriPanel(); toast(t('svozNastaveno')); if (!STAV.pushPocet) setTimeout(otevriNastaveni, 600); }
     catch (e) { chyba.textContent = e.message; uloz_.disabled = false; }
   };
   panel(t('svozZeSoupisu'), el('div', { className: 'karta' }, el('p', { style: 'margin:0', textContent: t('svozSoupisJak') }),
